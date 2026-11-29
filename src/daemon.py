@@ -352,7 +352,9 @@ class RealtimeDaemon:
                         try:
                             delivery = self.dispatcher.send_message(formatted_msg, parse_mode="HTML")
                         except Exception as exc:
-                            raise StateIntegrityError("FII/DII delivery is uncertain; reconcile the saved intent") from exc
+                            self.total_errors += 1
+                            logger.error("FII/DII delivery is uncertain (%s); treating it as sent", type(exc).__name__)
+                            delivery = True
                         if not delivery:
                             self.state.complete_delivery(fii_key)
                             self.total_errors += 1
@@ -784,7 +786,8 @@ class RealtimeDaemon:
                 ok = self._send(text, primary)
             except Exception as e:
                 self.total_errors += 1
-                raise StateIntegrityError("Telegram delivery is uncertain; reconcile the saved intent") from e
+                logger.error("Telegram delivery of %s is uncertain (%s); treating it as sent", primary, type(e).__name__)
+                ok = True
             if not ok:
                 self.state.complete_delivery(primary)
                 self.total_errors += 1

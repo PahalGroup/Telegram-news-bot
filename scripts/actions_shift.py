@@ -1,8 +1,8 @@
 """One GitHub Actions shift of the market wire.
 
-Three scheduled runs a day (07:00, 13:00, 19:00 IST) chain into one 07:00–23:30 IST
-window. Each shift runs until the next slot starts (and never past 23:30 IST or the
-6 h job limit), polling every POLL_INTERVAL seconds (15). State lives in data/ and
+Each run is a 50-minute chunk that chains the next one, around the clock. Inside
+07:00–23:30 IST a chunk posts; outside it the chunk only idles, and the last idle
+chunk ends at 07:00 IST, so the morning start does not depend on GitHub cron. State lives in data/ and
 state/, which the workflow restores from and saves to the Actions cache, so a later
 shift never reposts what an earlier one sent. Quiet hours are enforced here (no shift
 starts outside the window) and in the daemon outbox.
@@ -13,6 +13,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -45,6 +46,22 @@ def shift_seconds(now: datetime) -> int:
     return max(0, min(int((close - now).total_seconds()), MAX_SHIFT))
 
 
+def idle_seconds(now: datetime) -> int:
+    """Seconds an out-of-window chunk waits before chaining, or 0 inside the window.
+
+    The chain idles overnight in chunks of at most MAX_SHIFT, and the last chunk
+    ends at 07:00 IST, so the morning shift needs no cron. GitHub cron on this
+    repo fires 6-10 hours late.
+    """
+    now = now.astimezone(IST)
+    if in_posting_window(now):
+        return 0
+    opens = now.replace(hour=SLOTS[0], minute=0, second=0, microsecond=0)
+    if opens <= now:
+        opens += timedelta(days=1)
+    return min(int((opens - now).total_seconds()), MAX_SHIFT)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -54,7 +71,9 @@ def main():
     if a.max_minutes:
         secs = min(secs, a.max_minutes * 60)
     if secs <= 0:
-        logging.info("Outside 07:00–23:30 IST; nothing to do.")
+        idle = 0 if a.max_minutes else idle_seconds(datetime.now(IST))
+        logging.info("Outside 07:00–23:30 IST; idling %s s before chaining.", idle)
+        time.sleep(idle)
         return
     _log_bot_role()
     from src.daemon import RealtimeDaemon

@@ -14,11 +14,16 @@ class DeliveryIntentTests(unittest.TestCase):
         self.snapshot = str(Path(tmp.name) / "state.json")
         self.state = StateStore(self.db, self.snapshot)
 
-    def test_intent_is_durable_before_request_and_blocks_restart(self):
+    def test_intent_is_durable_and_restart_treats_it_as_sent(self):
+        # 18 Nov: a timed-out send blocked every restart for 9 days, and the
+        # post had in fact reached the channel. Never repost, never block.
         self.state.begin_delivery("event", "post-hash")
         self.assertIn("event", json.loads(Path(self.snapshot).read_text())["pending_deliveries"])
-        with self.assertRaises(StateIntegrityError):
-            StateStore(self.db, self.snapshot)
+        restarted = StateStore(self.db, self.snapshot)
+        self.assertEqual(restarted.pending_deliveries, {})
+        self.assertTrue(restarted.is_seen("event"))
+        self.assertTrue(restarted.is_seen("other-id", "post-hash"))
+        self.assertEqual(StateStore(self.db, self.snapshot).pending_deliveries, {})
 
     def test_success_clears_intent_but_keeps_dedup(self):
         self.state.begin_delivery("event", "post-hash")
