@@ -54,14 +54,15 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(daemon.process_cycle(), 1)
         self.assertTrue(self.state.is_seen("event-1"))
 
-    def test_delivery_exception_stops_for_reconciliation(self):
+    def test_uncertain_delivery_counts_as_sent_and_shift_continues(self):
         daemon = self.daemon()
-        from src.state_store import StateIntegrityError
         daemon.dispatcher.send_message.side_effect = RuntimeError("delivery outcome unknown")
-        with self.assertRaises(StateIntegrityError):
-            daemon.process_cycle()
-        self.assertFalse(self.state.is_seen("event-1"))
-        self.assertIn("event-1", self.state.pending_deliveries)
+        daemon.process_cycle()
+        self.assertTrue(self.state.is_seen("event-1"))
+        self.assertEqual(self.state.pending_deliveries, {})
+        daemon.dispatcher.send_message.side_effect = None
+        daemon.process_cycle()
+        daemon.dispatcher.send_message.assert_called_once()
 
     def test_success_persists_id_and_cooldown_together(self):
         daemon = self.daemon()
