@@ -45,8 +45,9 @@ class StateStore:
         self._failed = False
         self._init_sqlite()
         self.load_state()
-        if self.pending_deliveries and not allow_pending:
-            raise StateIntegrityError("Unresolved Telegram delivery intent; reconcile before restarting delivery")
+        if not allow_pending:
+            for item_id in list(self.pending_deliveries):
+                self.settle_uncertain(item_id)
 
     def _fail(self, message, cause):
         self._failed = True
@@ -358,6 +359,19 @@ class StateStore:
                 raise ValueError("Verified Telegram message ID is required")
             self.mark_seen(item_id, "RECONCILED", fingerprint=intent["post_fingerprint"])
             self.record_published(item_id, f"Reconciled Telegram message {message_id}", "RECOVERY")
+        self.complete_delivery(item_id)
+
+    def settle_uncertain(self, item_id):
+        """A send whose outcome is unknown counts as sent: never repost, never block.
+
+        Telegram can publish a request that timed out (post 6744, 18 Nov). Blocking
+        until a human reconciled it stopped the channel for 9 days.
+        """
+        intent = self.pending_deliveries.get(str(item_id))
+        if intent is None:
+            return
+        logger.warning("Delivery of %s is uncertain; treating it as sent so it is never reposted", item_id)
+        self.mark_seen(item_id, "UNCERTAIN", fingerprint=intent["post_fingerprint"])
         self.complete_delivery(item_id)
 
     def complete_delivery(self, item_id):
