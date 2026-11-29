@@ -7,6 +7,7 @@ from src.description_merge import (
     flatten_points, is_clean_sentence, merge_exchange_description, tidy_point,
 )
 from src.result_events import is_near_duplicate_result, result_amounts
+from src.plain_words import plain
 from src.scheduler import Pending
 
 
@@ -36,10 +37,8 @@ TEMBO_A = [
 TEMBO_B = TEMBO_A[1:]  # BSE copy, missing the press-release Q2 revenue line
 
 
-def _pending(key, company, event, bullets, url):
-    hdr = f"<b>{company} – {event}</b>"
-    return Pending(key, company, event, hdr, bullets, FILED, FILED,
-                   f'<a href="{url}">Source</a>')
+def _pending(key, company, event, bullets):
+    return Pending(key, company, event, f"<b>{company} – {event}</b>", bullets, FILED, FILED)
 
 
 class FlattenAndMergeTests(unittest.TestCase):
@@ -88,7 +87,7 @@ class FragmentPostTests(unittest.TestCase):
         self.assertFalse(any(is_clean_sentence(p) is False for p in out))
         self.assertFalse(any(p.startswith("'Listing Regulations") for p in out))
         self.assertFalse(any(p.startswith("Saturday, November 14") for p in out))
-        self.assertIn(PATANJALI_REV, out)
+        self.assertIn(plain(PATANJALI_REV), out)
 
     def test_stray_list_number_stripped(self):
         self.assertEqual(tidy_point(VEEFIN)[-2:], "6.")
@@ -122,9 +121,9 @@ class PeriodLabelTests(unittest.TestCase):
 class TemboNearDupTests(unittest.TestCase):
     def test_bse_copy_is_near_duplicate_of_nse_press_release(self):
         first = _pending("NSE_TEMBO_1", "Tembo Global Industries Limited", "Q2 FY27 RESULTS",
-                         TEMBO_A, "https://nsearchives.nseindia.com/a.pdf")
+                         TEMBO_A)
         second = _pending("BSE_TEMBO_2", "Tembo Global Industries Ltd", "Q2 FY27 RESULTS",
-                          TEMBO_B, "https://www.bseindia.com/b.pdf")
+                          TEMBO_B)
         records = [{
             "item_id": "NSE_TEMBO_1",
             "headline": "TEMBO GLOBAL – FINANCIAL RESULTS",
@@ -137,20 +136,18 @@ class TemboNearDupTests(unittest.TestCase):
         self.assertFalse(is_near_duplicate_result(first, {"category": "FINANCIAL_RESULTS"}, []))
         self.assertTrue(is_near_duplicate_result(second, {"category": "FINANCIAL_RESULTS",
                                                           "company": second.company}, records))
-        # Different Source URLs and the extra 232-crore line must not hide the overlap.
+        # The extra 232-crore line must not hide the overlap.
         self.assertGreaterEqual(len(result_amounts(second.text()) & result_amounts("\n".join(TEMBO_A))) / len(result_amounts(second.text())), 0.8)
 
     def test_new_facts_are_not_treated_as_duplicate(self):
         first = _pending("NSE_X_1", "Example Industries Limited", "Q2 FY27 RESULTS",
                          ["Revenue for Q2FY27 was Rs. 100 crores.",
                           "EBITDA for Q2FY27 was Rs. 20 crores.",
-                          "PAT for Q2FY27 was Rs. 8 crores."],
-                         "https://nsearchives.nseindia.com/a.pdf")
+                          "PAT for Q2FY27 was Rs. 8 crores."])
         update = _pending("BSE_X_2", "Example Industries Ltd", "Q2 FY27 RESULTS",
                           ["Management has now reported a one-time tax credit of Rs. 45 crores.",
                            "Order book at the end of Q2FY27 stood at Rs. 900 crores.",
-                           "Net debt declined to Rs. 12 crores."],
-                          "https://www.bseindia.com/b.pdf")
+                           "Net debt declined to Rs. 12 crores."])
         records = [{
             "company": first.company, "event": first.event, "category": "FINANCIAL_RESULTS",
             "lead": first.bullets[0], "body": "\n".join(first.bullets),

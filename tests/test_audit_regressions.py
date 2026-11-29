@@ -110,14 +110,13 @@ class AuditTests(unittest.TestCase):
         }, {"pdf_url": "https://www.bseindia.com/example.pdf"})
         self.assertEqual(post, "")
 
-    def test_duplicate_bullets_removed_source_retained(self):
+    def test_duplicate_bullets_removed_and_no_source_link(self):
         post = Formatter.format_post({
             "category": "ORDER_WIN", "headline": "ABC — CONTRACT AWARD",
             "summary_points": ["Order value is INR 100 crore.", "Order value is INR 100 crore."],
         }, {"pdf_url": "https://www.bseindia.com/a.pdf?a=1&b=2"})
         self.assertEqual(post.count("Order value"), 1)
-        self.assertIn('href="https://www.bseindia.com/a.pdf?a=1&amp;b=2"', post)
-        self.assertIn("\n<a", post)
+        self.assertNotIn("href", post)
 
     def test_dangling_fragments_removed(self):
         post = Formatter.format_post({

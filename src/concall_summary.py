@@ -143,13 +143,10 @@ def summarise(text: str, max_points=6, min_points=4) -> List[str]:
     return [c[2] for c in chosen[:max_points]]
 
 
-def format_concall(company: str, points: List[str], period: str = "", link: str = None) -> str:
+def format_concall(company: str, points: List[str], period: str = "") -> str:
     from src.editorial import header
     label = f"EARNINGS CALL {period}".strip()
-    lines = [header(company, label)] + [f"• {html.escape(p.rstrip('.'))}" for p in points]
-    if link:
-        lines.append(f'<a href="{html.escape(link, quote=True)}">Source</a>')
-    return "\n".join(lines)
+    return "\n".join([header(company, label)] + [f"• {html.escape(p.rstrip('.'))}" for p in points])
 
 
 def summarise_pdf(doc, **kw) -> List[str]:

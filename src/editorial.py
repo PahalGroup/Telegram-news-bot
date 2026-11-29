@@ -214,11 +214,8 @@ def pick_bullets(text: str, limit=6) -> List[str]:
     return [sentences[i] for i in chosen]
 
 
-def format_event(company, event_label, bullets, link=None):
-    lines = [header(company, event_label)] + [f"• {html.escape(b)}" for b in bullets]
-    if link:
-        lines.append(f'<a href="{html.escape(link, quote=True)}">Source</a>')
-    return "\n".join(lines)
+def format_event(company, event_label, bullets):
+    return "\n".join([header(company, event_label)] + [f"• {html.escape(b)}" for b in bullets])
 
 
 def format_deal(deal):
@@ -234,13 +231,10 @@ def format_deal(deal):
     ])
 
 
-def format_macro(source_label, title, bullets=(), link=None):
+def format_macro(source_label, title, bullets=()):
     """RBI / PIB / FinMin / official-handle posts."""
     lines = [f"<b>{html.escape(source_label.upper())} – {html.escape(title.strip())}</b>"]
-    lines += [f"• {html.escape(b)}" for b in bullets]
-    if link:
-        lines.append(f'<a href="{html.escape(link, quote=True)}">Source</a>')
-    return "\n".join(lines)
+    return "\n".join(lines + [f"• {html.escape(b)}" for b in bullets])
 
 
 PROCEDURAL_POST = re.compile(r"board\s+meeting\s+(?:to\s+be\s+held|intimation|scheduled)|trading\s+window|"

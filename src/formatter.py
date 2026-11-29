@@ -17,7 +17,6 @@ import re
 import html
 import time
 import logging
-from urllib.parse import urlparse
 from src.quality import clean, substantive, PLACEHOLDER
 from typing import Dict, Any, List, Optional
 
@@ -52,14 +51,8 @@ class Formatter:
             return ""
         data["summary_points"] = points
         post = cls._format_post(data, raw_item)
-        # Validate the body before appending a source; a link cannot rescue an empty post.
         if not cls.validate_completeness(post):
             return ""
-        raw = raw_item or {}
-        url = raw.get("source_url") or raw.get("pdf_url") or ""
-        parsed = urlparse(url)
-        if parsed.scheme == "https" and parsed.hostname:
-            post += '\n<a href="' + html.escape(url, quote=True) + '">Source</a>'
         return post if len(post.encode("utf-16-le")) // 2 <= cls.MAX_TELEGRAM_LEN else ""
 
     @classmethod
