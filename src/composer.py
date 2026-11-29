@@ -10,21 +10,14 @@ import html
 import re
 from datetime import datetime
 from typing import Optional
-from urllib.parse import urlparse
 
 from src import editorial
 from src.description_merge import is_clean_sentence, tidy_point
+from src.plain_words import plain
 from src.scheduler import Pending
 
 MIN_BULLETS = 2
 MIN_BULLETS_MACRO = 1
-
-
-def _link(url) -> str:
-    p = urlparse(str(url or ""))
-    if p.scheme == "https" and p.hostname:
-        return f'<a href="{html.escape(url, quote=True)}">Source</a>'
-    return ""
 
 
 BOILERPLATE = re.compile(r"limited review report|taken on record|annexure\s*[-–]?\s*[a-z]\b|"
@@ -71,10 +64,11 @@ def filing_bullets(points, limit=6):
     out, seen = [], set()
     for raw in points:
         p = tidy_point(_clean(raw))
-        n = _norm(p)
         # Mid-sentence exchange fragments must not lead (or fill) a post.
         if not is_clean_sentence(p):
             continue
+        p = plain(p)
+        n = _norm(p)
         if len(p) < 12 or editorial.JUNK_IN_POST.search(p) or BOILERPLATE.search(p) or not factual(p):
             continue
         if any(n in o or o in n for o in seen):       # near-duplicate of a bullet already kept
@@ -104,7 +98,7 @@ def compose_filing(item, eval_data, event: editorial.Event, now: datetime, publi
         hdr = editorial.header(company, m.group(2))
         key_company, key_event = company, m.group(2).upper()
     elif macro:
-        title = re.sub(r"\s+", " ", eval_data.get("headline") or item.get("title") or "").strip()
+        title = plain(eval_data.get("headline") or item.get("title") or "")
         label = {"RBI": "RBI", "PIB": "PIB"}.get(item.get("source"), "")
         hdr = f"<b>{html.escape(label + ' – ' if label else '')}{html.escape(title)}</b>"
         key_company, key_event = company or item.get("source", "MACRO"), title.casefold()
@@ -116,8 +110,7 @@ def compose_filing(item, eval_data, event: editorial.Event, now: datetime, publi
         hdr = editorial.header(company, label)
         key_company, key_event = company, label
     return Pending(key=item["id"], company=key_company, event=key_event, header=hdr,
-                   bullets=[html.escape(b) for b in bullets], discovered=now, published=published,
-                   tail=_link(item.get("source_url") or item.get("pdf_url"))), "OK"
+                   bullets=[html.escape(b) for b in bullets], discovered=now, published=published), "OK"
 
 
 
@@ -174,7 +167,6 @@ def _event_from_headline(headline: str) -> str:
 
 def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pending], str]:
     pre = item["_prebuilt"]
-    tail = _link(item.get("source_url") or item.get("pdf_url"))
     t = pre.get("template")
     if t == "A":
         from sources.result_scorecard import format_scorecard
@@ -184,27 +176,27 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
         lines = text.split("\n")
         hdr = "\n".join(lines[:2])                   # header + scope line
         bullets = [l[2:] for l in lines[2:]]
-        return Pending(item["id"], item.get("company", ""), "RESULTS", hdr, bullets, now, published, tail), "OK"
+        return Pending(item["id"], item.get("company", ""), "RESULTS", hdr, bullets, now, published), "OK"
     if t == "C":
         from src.concall_summary import format_concall
         text = format_concall(item.get("company", ""), pre["points"])
         lines = text.split("\n")
         return Pending(item["id"], item.get("company", ""), "EARNINGS CALL", lines[0],
-                       [l[2:] for l in lines[1:] if l.startswith("• ")], now, published, tail), "OK"
+                       [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     if t == "E":
         text = editorial.format_deal(pre["deal"])
         lines = text.split("\n")
         return Pending(item["id"], item.get("company", ""), pre["deal"]["kind"] + "|" + pre["deal"]["client"],
-                       lines[0], [l[2:] for l in lines[1:]], now, published, ""), "OK"
+                       lines[0], [l[2:] for l in lines[1:]], now, published), "OK"
     if t == "MACRO":
         bullets = [html.escape(b) for b in filing_bullets(pre.get("bullets", []))]
         title = re.sub(r"[\s\-–]+$", "", re.sub(r"\s+", " ", pre["title"])).strip()
         if not bullets and not editorial.NUMBER.search(title):
             return None, "NO_FACTUAL_MACRO_BULLET"   # speeches and notices without a figure or decision
         hdr = f"<b>{html.escape(pre['label'])} – {html.escape(title)}</b>"
-        return Pending(item["id"], pre["label"], pre["title"].casefold(), hdr, bullets[:6], now, published, tail), "OK"
+        return Pending(item["id"], pre["label"], pre["title"].casefold(), hdr, bullets[:6], now, published), "OK"
     if t == "RAW":       # IPO listing/allotment posts already in final HTML
         lines = pre["text"].split("\n")
         return Pending(item["id"], item.get("company", ""), pre["event"], lines[0],
-                       [l[2:] for l in lines[1:] if l.startswith("• ")], now, published, tail), "OK"
+                       [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     return None, "UNKNOWN_TEMPLATE"

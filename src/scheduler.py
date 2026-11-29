@@ -53,15 +53,11 @@ class Pending:
     bullets: List[str]
     discovered: datetime
     published: Optional[datetime] = None
-    tail: str = ""                      # e.g. source link
     ids: List[str] = field(default_factory=list)
     meta: dict = field(default_factory=dict)       # delivery bookkeeping per source item
 
     def text(self):
-        body = [self.header] + [f"• {b}" for b in self.bullets]
-        if self.tail:
-            body.append(self.tail)
-        return "\n".join(body)
+        return "\n".join([self.header] + [f"• {b}" for b in self.bullets])
 
 
 class Outbox:
