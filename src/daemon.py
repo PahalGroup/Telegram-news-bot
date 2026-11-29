@@ -57,6 +57,7 @@ from sources.pib_fetcher import PIBFetcher
 from sources.x_fetcher import XFetcher
 from src import editorial, morning_pack
 from src.composer import compose_filing, compose_prebuilt
+from src.exchange_summary import summary_points
 from src.description_merge import flatten_points, merge_exchange_description
 from src.result_events import is_near_duplicate_result
 from src.scheduler import IST, Outbox, fresh_enough, in_active_window, parse_time
@@ -71,6 +72,30 @@ FRESH_START_GAP = timedelta(minutes=60)  # no completed cycle for this long = fr
 
 # RBI housekeeping notices: survey launches, auction calendars without amounts, office notices.
 MACRO_PROCEDURAL = re.compile(r"\blaunches\b.*\bsurvey\b|\bround of\b.*\bsurvey\b|\bholiday\b|\brecruitment\b", re.I)
+
+
+def nse_item(row):
+    """One NSE announcement row as a raw item. NSE's own summary (voiceSummary) is the
+    description and its event name (desc) the sub-category; attchmntText only says
+    which kind of letter was filed."""
+    symbol = row.get("symbol", "")
+    attachment_text = row.get("attchmntText", "") or row.get("details", "")
+    title = attachment_text or row.get("desc", "") or row.get("subject", "")
+    pdf_url = row.get("attchmntFile")
+    summary = summary_points(row.get("voiceSummary"))
+    seq_id = row.get("seq_id") or fingerprint(symbol, str(pdf_url or "") + str(row.get("dt", "")) + title)
+    return {
+        "id": f"NSE_{symbol}_{seq_id}",
+        "source": "NSE",
+        "company": row.get("sm_name", "") or symbol,
+        "title": title,
+        "description": " ".join(summary) or attachment_text,
+        "subcat": row.get("desc", "") or "",
+        "_summary": summary,
+        "pdf_url": pdf_url,
+        "source_url": pdf_url,
+        "published_at": row.get("an_dt") or row.get("dt"),
+    }
 
 
 class RealtimeDaemon:
@@ -192,25 +217,7 @@ class RealtimeDaemon:
         # 2. NSE Corporate Filings
         try:
             nse_items = (futures["nse"].result() or []) if "nse" in completed else []
-            for it in nse_items:
-                symbol = it.get("symbol", "")
-                subject = it.get("desc", "") or it.get("subject", "")
-                company_name = it.get("sm_name", "") or symbol
-                attchmnt_text = it.get("attchmntText", "") or it.get("details", "")
-                title = attchmnt_text or subject
-                pdf_url = it.get("attchmntFile")
-                seq_id = it.get("seq_id") or fingerprint(symbol, str(pdf_url or "") + str(it.get("dt", "")) + title)
-
-                raw_items.append({
-                    "id": f"NSE_{symbol}_{seq_id}",
-                    "source": "NSE",
-                    "company": company_name,
-                    "title": title,
-                    "description": attchmnt_text,
-                    "pdf_url": pdf_url,
-                    "source_url": pdf_url,
-                    "published_at": it.get("an_dt") or it.get("dt"),
-                })
+            raw_items.extend(nse_item(it) for it in nse_items)
             if "nse" in completed:
                 logger.info(f"[NSE] Fetched {len(nse_items)} items")
         except Exception as e:
@@ -464,9 +471,12 @@ class RealtimeDaemon:
                 continue
             url = str(item.get("pdf_url") or "")
             is_pdf = url.lower().split("?")[0].endswith(".pdf")
+            event = editorial.classify(item, self.rules) if is_pdf else None
+            # NSE's summary already carries the facts; only results and transcripts need the PDF tables.
+            if is_pdf and item.get("_summary") and event.rule not in ("always_drop", "result", "transcript"):
+                is_pdf = False
             if is_pdf and item.get("source") in ("BSE", "NSE"):
                 context = f"{item.get('title', '')} {item.get('raw_subject', '')}"
-                event = editorial.classify(item, self.rules)
                 if event.rule == "always_drop" or self.filter_engine.should_drop(context):
                     self._trace("rejected", item, "TITLE_HARD_FILTER")
                     self.state.mark_seen(key, item.get("source", "UNKNOWN"))

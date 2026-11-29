@@ -78,7 +78,7 @@ DECISION = re.compile(r"\b(?:approved|approval of|appointed|appointment|re-?appo
                       r"upgraded|downgraded|reaffirmed|assigned|revised|withdrawn|placed\s+on\s+(?:watch|credit\s+watch)|"
                       r"acquired?|acquisition|signed|entered\s+into|completed|allotted|raised|declared|recommended|"
                       r"awarded|received|bagged|secured|won|terminated|cancelled|"
-                      r"incorporated|incorporation|commenced|commencement|launched|"
+                      r"incorporated|incorporation|commenced|commencement|launched|suspend(?:s|ed)?|levied|imposed|"
                       r"approves?|appoints?|wins?|bags?|secures?|receives?|acquires?|signs?|declares?|raises?|allots?)\b", re.I)
 
 

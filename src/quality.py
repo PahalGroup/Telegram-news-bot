@@ -20,7 +20,7 @@ ACTION = re.compile(
     r"revenue|net profit|net loss|profit after tax|ebitda|dividend|"
     r"assumed charge|change in (?:the )?designation|re-?designat\w*|(?:took|taken) over (?:the )?charge|loan|financ\w*|capacity|contract|agreement|order|rating|"
     r"inspection|Form 483|target entity|shares? (?:will be |are |is |to be )?transfer\w*|"
-    r"repo|auction|policy|tariff|tax|duty|stake|merger|buyback)\b", re.I
+    r"repo|auction|policy|tariff|tax|duty|stake|merger|buyback|capital expenditure|capex|suspend\w*|licen[cs]e)\b", re.I
 )
 
 def clean(value):

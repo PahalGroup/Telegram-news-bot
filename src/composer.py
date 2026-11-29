@@ -89,7 +89,7 @@ def compose_filing(item, eval_data, event: editorial.Event, now: datetime, publi
     need = MIN_BULLETS_MACRO if macro else MIN_BULLETS
     if event.label in ("ORDER WIN", "CREDIT RATING", "MANAGEMENT CHANGE", "DIVIDEND", "BONUS / SPLIT", "BUYBACK",
                        "TAX DEMAND", "DEFAULT", "ACQUISITION", "AGREEMENT", "MOU", "CORPORATE ACTION",
-                       "PREFERENTIAL ISSUE", "IPO UPDATE"):
+                       "PREFERENTIAL ISSUE", "IPO UPDATE", "REGULATORY ACTION", "CAPACITY UPDATE", "LITIGATION"):
         need = 1      # one decisive fact (amount, rating, name, action) is a complete post for these
     if len(bullets) < need:
         return None, "TOO_FEW_FACTUAL_BULLETS"
