@@ -1,12 +1,13 @@
-"""Watchdog: if we are in the posting window and no shift is running, start one."""
+"""Watchdog: if no market-wire chunk is running or queued, restart the chain.
+
+The chain runs around the clock (out-of-window chunks idle), so this works at any hour.
+"""
 import json
 import os
 import subprocess
 import sys
 from datetime import datetime, timezone
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from scripts.actions_shift import IST, in_posting_window
 
 WORKFLOW = "market-wire.yml"
 STALE_QUEUED_SECONDS = 15 * 60
@@ -21,9 +22,6 @@ def gh(*args, check=True):
 
 
 def main():
-    if not in_posting_window(datetime.now(IST)):
-        print("outside 07:00-23:30 IST; watchdog idle")
-        return 0
     raw = gh("run", "list", "-w", WORKFLOW, "-L", "20",
              "--json", "databaseId,status,createdAt,url,event").stdout
     runs = json.loads(raw)

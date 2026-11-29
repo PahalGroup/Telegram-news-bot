@@ -1,13 +1,10 @@
 name: Market wire watchdog
 
-# GitHub cron is UTC and best-effort (often late or skipped). Every 15 minutes,
-# start a live posting chunk if we are inside 07:00–23:30 IST and none is running.
-# Outside that window the job exits idle and does not start a shift.
-# This file was re-registered after the workflow stayed active but queued
-# zero scheduled runs for hours after it was first added (PR #6).
+# Backup only. market-wire.yml chains itself around the clock, so 07:00 IST does
+# not depend on cron. GitHub cron on this repo fires only a few of these, 6-10
+# hours late. When one fires and no chunk is running or queued, ensure_shift.py
+# restarts the chain; otherwise it exits successfully without doing anything.
 on:
-  # Off-peak minutes: GitHub drops or delays many :00/:15/:30/:45 crons. Dense
-  # around 07:00 IST, then every 30 minutes; ensure_shift.py skips if a shift runs.
   schedule:
     - cron: '33,41,53 1 * * *'   # 07:03, 07:11, 07:23 IST
     - cron: '7,19 2 * * *'       # 07:37, 07:49 IST
@@ -24,7 +21,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Ensure a live shift is running
+      - name: Restart the chain if no chunk is running
         env:
           GH_TOKEN: ${{ secrets.BOT_PAT || github.token }}
           CHAIN_REF: main
