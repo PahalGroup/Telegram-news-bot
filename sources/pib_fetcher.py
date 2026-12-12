@@ -15,6 +15,7 @@ MARKET_MINISTRIES = re.compile(
     r"finance|commerce|cabinet|prime minister|petroleum|power|coal|steel|road transport|railways|"
     r"heavy industries|new and renewable|civil aviation|niti aayog|statistics|corporate affairs|"
     r"mines|telecommunications|communications|electronics|chemicals|fertilizers|defence", re.I)
+NO_RELEASE = re.compile(r"class=['\"]norecord['\"]|No Release Found|Displaying\s+0\s+Press Releases", re.I)
 BLOCK = re.compile(r"<h3[^>]*>\s*(?P<ministry>[^<]+?)\s*</h3>(?P<body>.*?)</ul>", re.S)
 LINK = re.compile(r"<a[^>]*href='(?P<href>/PressReleaseDetail\.aspx\?PRID=(?P<prid>\d+))'[^>]*>(?P<title>[^<]+)</a>")
 
@@ -41,7 +42,9 @@ class PIBFetcher:
         if r.status_code != 200:
             raise RuntimeError(f"PIB HTTP {r.status_code}")
         items = parse_releases(r.text)
-        if not items and "PRID=" not in r.text:
+        # The page lists only today's (IST) releases. Before the day's first release, usually
+        # ~9 AM, and after midnight, it says "No Release Found": PIB is fine, the day is empty.
+        if not items and "PRID=" not in r.text and not NO_RELEASE.search(r.text):
             raise RuntimeError("PIB page layout changed: no releases found")
         return items
 
