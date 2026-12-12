@@ -101,7 +101,7 @@ class QuoteDeliveryTests(unittest.TestCase):
         self.assertEqual(self.cycle(BRENT), 1)
         self.assertEqual(self.cycle(BOTH, 1, source='LIVEBLOG'), 1)
         post = self.daemon.dispatcher.send_message.call_args.args[0]
-        self.assertIn('WTI crude: $102.56', post)
+        self.assertIn('WTI crude: <b>$102.56</b>', post)
         self.assertNotIn('Brent crude:', post)
 
     def test_changed_price_and_return_to_earlier_price_both_survive(self):

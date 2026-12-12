@@ -35,8 +35,8 @@ class DealsArePostedOncePerStock(unittest.TestCase):
                                          "_prebuilt": {"template": "E", "deals": groups[0]}}, NOW)
         self.assertEqual(why, "OK")
         text = pending.text()
-        self.assertTrue(text.startswith("<b>Meesho Ltd – BLOCK DEAL</b>"))
-        self.assertIn("Svf Ii Meerkat De Llc sold 7.35 crore shares at ₹256.00 | Value ₹1,881.60 Cr", text)
+        self.assertTrue(text.startswith("🔁 <b>Meesho Ltd – BLOCK DEAL</b>"))
+        self.assertIn("Svf Ii Meerkat De Llc sold <b>7.35 crore</b> shares at <b>₹256.00</b> | Value <b>₹1,881.60 Cr</b>", text)
         self.assertIn("2 more deals worth", text)
         self.assertEqual(text.count("•"), 7)
 
@@ -272,3 +272,21 @@ class FiiDiiPost(unittest.TestCase):
         self.assertIn("DIIs bought less than FIIs sold: net outflow of <b>₹1,500.00 Cr</b>", last("-2000", "500"))
         self.assertIn("FIIs bought more than DIIs sold", last("900", "-100"))
         self.assertIn("Both FIIs and DIIs sold: net outflow", last("-1", "-2"))
+
+
+class Polish(unittest.TestCase):
+    def test_header_gets_a_category_emoji_once(self):
+        from src.polish import header_emoji
+        cases = {"<b>Lupin Ltd – ORDER WIN</b>": "📝", "<b>Infosys Ltd – Q3 FY27 RESULTS</b>": "📊",
+                 "<b>Lupin Ltd – EARNINGS CALL</b>": "🎙️", "<b>Ujaas Energy Ltd – TAX DEMAND</b>": "⚠️",
+                 "<b>Travel Food Services Ltd – MANAGEMENT CHANGE</b>": "👤", "<b>RBI – Monetary Policy Statement</b>": "🏦",
+                 "<b>Govt cuts windfall tax</b>": "📰", "<b>Tata Steel Ltd – UPDATE</b>": "📢"}
+        for hdr, emoji in cases.items():
+            self.assertEqual(header_emoji(hdr), f"{emoji} {hdr}")
+        flash = "<b>🏦 RBI – RBI chief</b>"
+        self.assertEqual(header_emoji(flash), flash)
+
+    def test_figures_bold_once(self):
+        from src.polish import polish
+        self.assertEqual(polish("<b>X Ltd – ORDER WIN</b>", ["Order worth ₹1,407 crore from NHAI", "Up <b>5%</b>"]),
+                         "📝 <b>X Ltd – ORDER WIN</b>\n• Order worth <b>₹1,407 crore</b> from NHAI\n• Up <b>5%</b>")

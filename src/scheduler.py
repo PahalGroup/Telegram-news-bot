@@ -58,7 +58,8 @@ class Pending:
     any_hour: bool = False                         # a central-bank decision may go out in quiet hours
 
     def text(self):
-        return "\n".join([self.header] + [f"• {b}" for b in self.bullets])
+        from src.polish import polish
+        return polish(self.header, self.bullets)
 
 
 class Outbox:

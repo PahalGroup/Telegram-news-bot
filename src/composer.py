@@ -14,6 +14,7 @@ from typing import Optional
 from src import editorial
 from src.description_merge import is_clean_sentence, tidy_point
 from src.plain_words import plain
+from src.polish import FIGURE, bold_figures  # noqa: F401  (re-exported)
 from src.scheduler import Pending
 
 MIN_BULLETS = 2
@@ -216,15 +217,6 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
         return Pending(item["id"], item.get("company", ""), pre["event"], lines[0],
                        [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     return None, "UNKNOWN_TEMPLATE"
-
-
-FIGURE = re.compile(r"(?<![\w<])((?:₹|\$|USD\s?|INR\s?)?-?\d[\d,]*(?:\.\d+)?(?:\s?(?:%|bps|basis points?|crore|cr\b|lakh|million|billion|bn\b|mn\b))?"
-                    r"(?:\s?[-–]\s?\d[\d,]*(?:\.\d+)?%?)?)")
-
-
-def bold_figures(escaped: str) -> str:
-    """Bold the figures a reader scans for ('50 basis points', '6.00%', '₹1,407 crore')."""
-    return FIGURE.sub(lambda m: f"<b>{m.group(1)}</b>" if re.search(r"%|bps|basis|crore|cr\b|lakh|million|billion|bn|mn|₹|\$|USD|INR", m.group(1)) else m.group(1), escaped)
 
 
 def _first_sentences(text: str, limit: int) -> str:
