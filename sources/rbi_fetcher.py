@@ -39,9 +39,34 @@ class RBIFetcher:
         return items
 
     def fetch_press_releases(self, url=None) -> List[Dict[str, Any]]:
-        """Fetch latest RBI press releases, dropping routine operational auction notices."""
+        """Latest RBI press releases from both RBI hosts, merged.
+
+        RBI serves the same RSS from several backends and some stopped updating on
+        23 Nov 2026: on 12 Dec half the www.rbi.org.in responses still ended on 23 Nov
+        while rbi.org.in was current, and the other way round on another try. One stale
+        copy hid every release, including the 4 Dec policy. A stale copy adds nothing to
+        the union, so reading both hosts is enough.
+        """
+        url = url or self.url
+        twin = url.replace("://rbi.org.in", "://www.rbi.org.in") if "://rbi.org.in" in url \
+            else url.replace("://www.rbi.org.in", "://rbi.org.in")
+        merged, errors, health = {}, [], {}
+        for u in dict.fromkeys((url, twin)):
+            try:
+                for it in self._fetch_one(u):
+                    merged.setdefault(it["link"] or it["title"], it)
+                health = health or dict(self.last_health)
+            except RuntimeError as e:
+                errors.append(e)
+        if len(errors) == len(dict.fromkeys((url, twin))):
+            raise errors[0]
+        self.last_health = health or self.last_health
+        return list(merged.values())
+
+    def _fetch_one(self, url) -> List[Dict[str, Any]]:
+        """One RSS read, dropping routine operational auction notices."""
         try:
-            req = urllib.request.Request(url or self.url, headers=self.headers)
+            req = urllib.request.Request(url, headers=self.headers)
             with urllib.request.urlopen(req, context=self.ctx, timeout=12) as resp:
                 data = resp.read()
                 root = ET.fromstring(data)

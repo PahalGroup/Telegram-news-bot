@@ -214,3 +214,41 @@ class MarketClose(unittest.TestCase):
             d.check_morning_pack(now.replace(minute=45))
         self.assertEqual(len(d.dry_posts), 1)
         self.assertIn("MARKET CLOSE", d.dry_posts[0]["text"])
+
+
+class RbiStaleBackend(unittest.TestCase):
+    """12 Dec 2026: one RBI host served an RSS that ended on 23 Nov, the other was current."""
+
+    @staticmethod
+    def rss(title, prid, when):
+        return (f"<rss><channel><item><title>{title}</title><description>{title}</description>"
+                f"<pubDate>{when}</pubDate><link>https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid={prid}"
+                f"</link></item></channel></rss>").encode()
+
+    def fetch(self, by_host):
+        from unittest.mock import patch
+        from sources.rbi_fetcher import RBIFetcher
+
+        def urlopen(req, **kw):
+            body = by_host[req.full_url.split("/")[2]]
+            if isinstance(body, Exception):
+                raise body
+            resp = MagicMock()
+            resp.__enter__.return_value.read.return_value = body
+            return resp
+        with patch("sources.rbi_fetcher.urllib.request.urlopen", side_effect=urlopen), \
+             patch("sources.rbi_fetcher.fresh_rss_date", return_value=True):
+            return [i["title"] for i in RBIFetcher().fetch_press_releases()]
+
+    def test_current_host_wins_over_stale_host(self):
+        stale = self.rss("Old D-SIB list", 64025, "Mon, 23 Nov 2026 16:30:00")
+        fresh = self.rss("Monetary Policy Statement 2026-27", 64116, "Fri, 04 Dec 2026 10:00:00")
+        for stale_host, fresh_host in (("rbi.org.in", "www.rbi.org.in"), ("www.rbi.org.in", "rbi.org.in")):
+            with self.subTest(stale=stale_host):
+                self.assertIn("Monetary Policy Statement 2026-27", self.fetch({stale_host: stale, fresh_host: fresh}))
+
+    def test_one_host_failing_is_not_an_outage(self):
+        fresh = self.rss("Monetary Policy Statement 2026-27", 64116, "Fri, 04 Dec 2026 10:00:00")
+        for down, up in (("rbi.org.in", "www.rbi.org.in"), ("www.rbi.org.in", "rbi.org.in")):
+            with self.subTest(down=down):
+                self.assertEqual(self.fetch({down: TimeoutError("slow"), up: fresh}), ["Monetary Policy Statement 2026-27"])
