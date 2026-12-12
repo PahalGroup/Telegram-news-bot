@@ -106,7 +106,7 @@ def compose_filing(item, eval_data, event: editorial.Event, now: datetime, publi
     elif macro:
         title = plain(eval_data.get("headline") or item.get("title") or "")
         label = {"RBI": "RBI", "PIB": "PIB"}.get(item.get("source"), "")
-        hdr = f"<b>{html.escape(label + ' – ' if label else '')}{html.escape(title)}</b>"
+        hdr = f"<b>{html.escape(label + ' – ' if label else '', quote=False)}{html.escape(title, quote=False)}</b>"
         key_company, key_event = company or item.get("source", "MACRO"), title.casefold()
     else:
         label = event.label if event.label != "UPDATE" else _event_from_headline(eval_data.get("headline", ""))
@@ -116,7 +116,7 @@ def compose_filing(item, eval_data, event: editorial.Event, now: datetime, publi
         hdr = editorial.header(company, label)
         key_company, key_event = company, label
     return Pending(key=item["id"], company=key_company, event=key_event, header=hdr,
-                   bullets=[html.escape(b) for b in bullets], discovered=now, published=published), "OK"
+                   bullets=[html.escape(b, quote=False) for b in bullets], discovered=now, published=published), "OK"
 
 
 
@@ -196,20 +196,20 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
         return Pending(item["id"], item.get("company", ""), legs[0]["kind"],
                        lines[0], [l[2:] for l in lines[1:]], now, published), "OK"
     if t == "MACRO":
-        bullets = [html.escape(b) for b in filing_bullets(pre.get("bullets", []))]
+        bullets = [html.escape(b, quote=False) for b in filing_bullets(pre.get("bullets", []))]
         title = re.sub(r"[\s\-–]+$", "", re.sub(r"\s+", " ", pre["title"])).strip()
         if not bullets and not editorial.NUMBER.search(title):
             return None, "NO_FACTUAL_MACRO_BULLET"   # speeches and notices without a figure or decision
-        hdr = f"<b>{html.escape(pre['label'])} – {html.escape(title)}</b>"
+        hdr = f"<b>{html.escape(pre['label'], quote=False)} – {html.escape(title, quote=False)}</b>"
         return Pending(item["id"], pre["label"], pre["title"].casefold(), hdr, bullets[:6], now, published), "OK"
     if t == "FLASH":     # one market-moving line (RBI/Fed decision, Trump, US officials)
         from sources.flash_fetcher import split_speaker
         speaker, line = split_speaker(pre["text"])
         if item.get("kind") == "truth":
             speaker, line = "on Truth Social", _first_sentences(pre["text"], 350)
-        hdr = f"<b>{html.escape(pre['label'])}{' – ' + html.escape(speaker) if speaker else ''}</b>"
+        hdr = f"<b>{html.escape(pre['label'], quote=False)}{' – ' + html.escape(speaker, quote=False) if speaker else ''}</b>"
         p = Pending(item["id"], pre["label"], "FLASH|" + pre["topic"] + "|" + speaker.casefold(), hdr,
-                    [bold_figures(html.escape(line))], now, published)
+                    [bold_figures(html.escape(line, quote=False))], now, published)
         p.any_hour = bool(pre.get("any_hour"))
         return p, "OK"
     if t == "RAW":       # IPO listing/allotment posts already in final HTML

@@ -66,11 +66,18 @@ def split_speaker(text: str) -> tuple:
     """'RBI chief: MPC raises key repo rate' -> ('RBI chief', 'MPC raises key repo rate')."""
     m = SPEAKER.match(text)
     return (m.group(1).strip(), text[m.end():].strip()) if m else ("", text)
+# Trump's endorsements of candidates in US elections (Congress, Senate, Governor, primaries).
+US_CAMPAIGN = re.compile(
+    r"\b(?:endorse[sd]?|endorsement|congressional district|running (?:to represent|for (?:congress|senate|governor|re-?election))|"
+    r"state (?:representative|senator)|maga warrior|america first patriot|vote (?:for|today)|"
+    r"(?:midterm|primary|runoff|general) election)\b", re.I)
 NOISE = re.compile(r"\b(?:poll|survey|preview|expected to|expects?|eyes|sources? say|reportedly|futures)\b", re.I)
 
 
 def clean(text: str) -> str:
-    text = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", "\n", text or "")))
+    # Paragraph and line breaks become spaces: "District!</p><p>A Highly" must not turn into "District!A".
+    text = re.sub(r"<br\s*/?>|</?p\b[^>]*>", " ", text or "", flags=re.I)
+    text = html.unescape(html.unescape(re.sub(r"<[^>]+>", "", text)))   # twice: a feed can carry &amp;#x27;
     text = re.sub(r"\s*\|\s*FJ\s*$", "", text.strip())
     text = re.sub(r"^[^\w$]+", "", text)                        # "‼ BREAKING:", "❗"
     text = re.sub(r"^(?:BREAKING|JUST IN)\s*:\s*", "", text, flags=re.I)
@@ -81,6 +88,8 @@ def clean(text: str) -> str:
 def classify(text: str, kind: str = "fj") -> Optional[tuple]:
     """(topic, label) when the line is market-moving, else None."""
     if kind == "truth":
+        if US_CAMPAIGN.search(text):
+            return None              # domestic US election endorsements list "Economy" and "Tax" promises
         # A long post mentions "dollars" in passing; two distinct market topics make it market news.
         topics = {m.group(0).casefold() for m in re.finditer(_MARKET, text, re.I)}
         if text.startswith("RT") or len(text) < 25 or len(topics) < 2:
