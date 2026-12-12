@@ -193,6 +193,9 @@ PARTY = re.compile(r"\b[A-Z][\w&.]*(?:\s+[A-Z][\w&.]*)*\s+(?:Ltd|Limited|Bank|Co
                    r"Railways?|Board|Inc|LLC|GmbH|Pvt|Private|Government|Council|Agency|Fund|Trust)\b|"
                    r"\b(?:CRISIL|ICRA|CARE|India Ratings|Acuite|Brickwork|NHAI|NTPC|ONGC|BHEL|DRDO|ISRO|"
                    r"Indian (?:Army|Navy|Air Force|Railways))\b")
+# A spelled-out or numeric span of time ("for two days", "6 months") is a fact a reader can use.
+DURATION = re.compile(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|thirty)\s+"
+                      r"(?:days?|weeks?|months?|years?)\b", re.I)
 DATE_WORDS = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
                         r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+\d{4}|"
                         r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\bFY\s?\d{2}\b|\bQ[1-4]\b", re.I)

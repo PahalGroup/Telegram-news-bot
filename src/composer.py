@@ -57,7 +57,12 @@ def _norm(p):
 
 
 def factual(point: str) -> bool:
-    return bool(editorial.NUMBER.search(point) or editorial.PARTY.search(point) or editorial.DATE_WORDS.search(point))
+    return bool(editorial.NUMBER.search(point) or editorial.PARTY.search(point) or editorial.DATE_WORDS.search(point)
+                or editorial.DURATION.search(point) or bool(editorial.DECISION.search(point) and NAMED_PERSON.search(point)))
+
+
+# "Srideep Madhavan Nair Kesavan has resigned": a named person plus the decision is the fact.
+NAMED_PERSON = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,4}\s+(?:has|have|was|is)\s+(?:been\s+)?(?:resigned|appointed|re-?appointed|ceased|designated|elevated)\b")
 
 
 def filing_bullets(points, limit=6):

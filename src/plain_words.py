@@ -30,6 +30,11 @@ RULES = [(re.compile(p, re.I), r) for p, r in (
     (r"\bhas\s+tendered\s+(?:his|her|their)\s+resignation\s+(?:from|as)\s+(?:the\s+)?(?:office|post|position)\s+of\b",
      "has resigned as"),
     (r"\bhas\s+tendered\s+(?:his|her|their)\s+resignation\b", "has resigned"),
+    # "Heritage Foods Limited has intimated the resignation of Mr. X as Chief Executive Officer" -> "X has resigned as CEO"
+    (r"^[A-Z][\w&.'’ -]{1,80}?\s+(?:Limited|Ltd\.?)\s+has\s+(?:intimated|informed(?:\s+the\s+exchanges?)?\s+(?:about|of))\s+"
+     r"the\s+resignation\s+of\s+(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt)\.?\s+)?([A-Z][^,()]{2,60}?)\s+as\s+(?:the\s+)?", r"\1 has resigned as "),
+    (r"(?<=resigned as )(?:the\s+)?Chief\s+Executive\s+Officer\b", "CEO"),
+    (r"(?<=resigned as )(?:the\s+)?Chief\s+Financial\s+Officer\b", "CFO"),
     (r"\btendering\s+(?:his|her|their)\s+resignation\s+from\s+the\s+(?:office|post|position)\s+of\b", "resigning as"),
     (r"\bHon[’'`]?ble\s+", ""),
     # Defined-term tags: (‘Order’), ("Company"), (“NCLT”).
