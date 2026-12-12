@@ -55,6 +55,7 @@ from sources.news_fetcher import NewsFetcher
 from sources.liveblog_fetcher import LiveBlogFetcher
 from sources.pib_fetcher import PIBFetcher
 from sources.x_fetcher import XFetcher
+from sources.flash_fetcher import FlashFetcher
 from src import editorial, morning_pack
 from src.composer import compose_filing, compose_prebuilt
 from src.exchange_summary import summary_points
@@ -65,7 +66,7 @@ from src.scheduler import IST, Outbox, fresh_enough, in_active_window, parse_tim
 # Seconds between polls for slower sources (exchange feeds poll every cycle).
 # Exchange filings poll every cycle (10 s); slower or rate-limited feeds less often.
 SOURCE_INTERVALS = {"nse": 15, "rbi": 60, "news": 60, "liveblog": 60, "deals": 60, "pib": 120, "x": 120,
-                    "rbi_speeches": 300}
+                    "rbi_speeches": 300, "flash": 30}
 BACKLOG_AGE = timedelta(minutes=20)      # on a fresh start, older items are marked seen, never posted
 FRESH_START_GAP = timedelta(minutes=60)  # no completed cycle for this long = fresh start
 
@@ -111,7 +112,7 @@ class RealtimeDaemon:
     # Upgrade state is created on first use so partially constructed daemons
     # (tests build them with __new__) behave like fully initialised ones.
     _LAZY = {
-        "pib": PIBFetcher, "x": XFetcher, "rules": editorial.load_rules, "outbox": Outbox,
+        "pib": PIBFetcher, "x": XFetcher, "flash": FlashFetcher, "rules": editorial.load_rules, "outbox": Outbox,
         "clock": lambda: (lambda: datetime.now(IST)), "dry_posts": list, "morning_done": dict,
         "ipo_done": set, "_last_submit": dict, "_pib_desc": dict,
     }
@@ -181,6 +182,7 @@ class RealtimeDaemon:
             "deals": self.nse.fetch_large_deals,
             "pib": self._fetch_pib,
             "rbi_speeches": self.rbi.fetch_speeches,
+            "flash": self.flash.fetch,
         }
         if self.x.enabled:
             calls["x"] = self.x.fetch_recent
@@ -303,7 +305,8 @@ class RealtimeDaemon:
             if not hasattr(self, "_observed_sources"):
                 self._observed_sources = set()
             source_names = {"bse": "BSE", "nse": "NSE", "rbi": "RBI", "news": "NEWS", "liveblog": "LIVEBLOG",
-                            "deals": "NSE_DEALS", "pib": "PIB", "rbi_speeches": "RBI_SPEECH", "x": "X"}
+                            "deals": "NSE_DEALS", "pib": "PIB", "rbi_speeches": "RBI_SPEECH", "x": "X",
+                            "flash": "FLASH"}
             for name in completed:
                 batch = [it for it in raw_items if it["source"] == source_names[name]]
                 for it in batch:
@@ -549,7 +552,7 @@ class RealtimeDaemon:
     def _map_new_sources(self, futures, completed):
         """Deals, PIB, RBI speeches and X posts arrive already in template form."""
         items = []
-        for name in ("deals", "pib", "rbi_speeches", "x"):
+        for name in ("deals", "pib", "rbi_speeches", "x", "flash"):
             if name not in completed:
                 continue
             try:
@@ -582,6 +585,12 @@ class RealtimeDaemon:
                     items.append({"id": it["id"], "source": "PIB", "company": "", "title": it["title"],
                                   "source_url": it["link"],
                                   "_prebuilt": {"template": "MACRO", "label": "PIB", "title": it["title"], "bullets": bullets}})
+                elif name == "flash":
+                    from sources.flash_fetcher import any_hour
+                    items.append({"id": it["id"], "source": "FLASH", "kind": it["kind"], "company": "",
+                                  "title": it["text"], "source_url": it["link"], "published_at": it["published_at"],
+                                  "_prebuilt": {"template": "FLASH", "label": it["label"], "topic": it["topic"],
+                                                "text": it["text"], "any_hour": any_hour(it["topic"], it["text"])}})
                 elif name == "rbi_speeches":
                     items.append({"id": "RBISP_" + fingerprint("", it.get("link") or it.get("title", "")),
                                   "source": "RBI_SPEECH", "company": "", "title": it.get("title", ""),
@@ -750,7 +759,7 @@ class RealtimeDaemon:
             headline = eval_data.get("headline", "")
         if pending is None:
             return self._reject(it, why)
-        if (market_quote_event is None and result_event is None and it.get("source") in ("NEWS", "LIVEBLOG")
+        if (market_quote_event is None and result_event is None and it.get("source") in ("NEWS", "LIVEBLOG", "FLASH")
                 and headline_already_sent(pending.header, self.state.published_records)):
             # Wires re-publish one story with a new price tick appended; the headline is the story.
             self._trace("duplicate", it, "SAME_HEADLINE_SENT")

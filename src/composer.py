@@ -201,8 +201,36 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
             return None, "NO_FACTUAL_MACRO_BULLET"   # speeches and notices without a figure or decision
         hdr = f"<b>{html.escape(pre['label'])} – {html.escape(title)}</b>"
         return Pending(item["id"], pre["label"], pre["title"].casefold(), hdr, bullets[:6], now, published), "OK"
+    if t == "FLASH":     # one market-moving line (RBI/Fed decision, Trump, US officials)
+        from sources.flash_fetcher import split_speaker
+        speaker, line = split_speaker(pre["text"])
+        if item.get("kind") == "truth":
+            speaker, line = "on Truth Social", _first_sentences(pre["text"], 350)
+        hdr = f"<b>{html.escape(pre['label'])}{' – ' + html.escape(speaker) if speaker else ''}</b>"
+        p = Pending(item["id"], pre["label"], "FLASH|" + pre["topic"] + "|" + speaker.casefold(), hdr,
+                    [bold_figures(html.escape(line))], now, published)
+        p.any_hour = bool(pre.get("any_hour"))
+        return p, "OK"
     if t == "RAW":       # IPO listing/allotment posts already in final HTML
         lines = pre["text"].split("\n")
         return Pending(item["id"], item.get("company", ""), pre["event"], lines[0],
                        [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     return None, "UNKNOWN_TEMPLATE"
+
+
+FIGURE = re.compile(r"(?<![\w<])((?:₹|\$|USD\s?|INR\s?)?-?\d[\d,]*(?:\.\d+)?(?:\s?(?:%|bps|basis points?|crore|cr\b|lakh|million|billion|bn\b|mn\b))?"
+                    r"(?:\s?[-–]\s?\d[\d,]*(?:\.\d+)?%?)?)")
+
+
+def bold_figures(escaped: str) -> str:
+    """Bold the figures a reader scans for ('50 basis points', '6.00%', '₹1,407 crore')."""
+    return FIGURE.sub(lambda m: f"<b>{m.group(1)}</b>" if re.search(r"%|bps|basis|crore|cr\b|lakh|million|billion|bn|mn|₹|\$|USD|INR", m.group(1)) else m.group(1), escaped)
+
+
+def _first_sentences(text: str, limit: int) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end > 80 else cut.rsplit(" ", 1)[0] + "…"

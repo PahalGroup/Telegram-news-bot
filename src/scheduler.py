@@ -55,6 +55,7 @@ class Pending:
     published: Optional[datetime] = None
     ids: List[str] = field(default_factory=list)
     meta: dict = field(default_factory=dict)       # delivery bookkeeping per source item
+    any_hour: bool = False                         # a central-bank decision may go out in quiet hours
 
     def text(self):
         return "\n".join([self.header] + [f"• {b}" for b in self.bullets])
@@ -106,11 +107,16 @@ class Outbox:
 
     def due(self, now: datetime) -> Optional[Pending]:
         """Pop the oldest post if pacing and the active window allow it."""
-        if not self.queue or not in_active_window(now):
+        if not self.queue:
             return None
         if self.last_sent and (now - self.last_sent).total_seconds() < self.min_gap:
             return None
-        k, p = next(iter(self.queue.items()))
+        if in_active_window(now):
+            k, p = next(iter(self.queue.items()))
+        else:
+            k, p = next(((k, p) for k, p in self.queue.items() if p.any_hour), (None, None))
+            if p is None:
+                return None
         del self.queue[k]
         self.last_sent = now
         self.recent[k] = (now, {_bnorm(b) for b in p.bullets})

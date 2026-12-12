@@ -99,3 +99,76 @@ class SameHeadlineIsOneStory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FX = Path(__file__).parent / "fixtures" / "sources"
+
+
+class FlashLines(unittest.TestCase):
+    """Real FinancialJuice lines from 4 Dec (RBI) and 10 Dec 2026 (Fed, CPI, Trump)."""
+
+    def topic(self, line):
+        from sources.flash_fetcher import classify, clean
+        hit = classify(clean(line))
+        return hit[0] if hit else None
+
+    def test_rbi_decision_and_projections_are_kept(self):
+        for line in ("RBI chief: MPC raises key repo rate by 50 basis points|FJ",
+                     "India repo rate stays at 6.00%, RBI chief says|FJ",
+                     "RBI chief: FY27 real GDP expansion projected at 7.5% (prior 7.1%)|FJ"):
+            self.assertEqual(self.topic(line), "RBI", line)
+
+    def test_rbi_colour_lines_are_dropped(self):
+        self.assertIsNone(self.topic("RBI chief: external sector signals improvement|FJ"))
+
+    def test_fed_decision_survives_breaking_prefix(self):
+        self.assertEqual(self.topic("‼ BREAKING: US INTEREST RATE DECISION ACTUAL 4.25% (FORECAST 4.25%, PREVIOUS 4%)"), "FED")
+        self.assertEqual(self.topic("❗Federal Reserve raises key overnight interest rate 25 basis points to 4.00-4.25% range"), "FED")
+
+    def test_fed_regional_speakers_and_analysts_are_dropped(self):
+        self.assertIsNone(self.topic("Fed's Waller: rates may need to rise 25 bps more|FJ"))
+        self.assertIsNone(self.topic("JPMorgan's Michele: it's hard to see rate cut or stay flat.|FJ"))
+
+    def test_trump_market_lines_only(self):
+        self.assertEqual(self.topic("Trump: Rate should be lower, inflation was better than expected|FJ"), "TRUMP")
+        self.assertIsNone(self.topic("Trump signs executive order to try minors as adults for violent crimes|FJ"))
+
+    def test_us_cpi_print(self):
+        self.assertEqual(self.topic("❗ US CPI YOY ACTUAL 3.7% (FORECAST 3.7%, PREVIOUS -)"), "US_DATA")
+
+    def test_only_policy_decisions_go_out_in_quiet_hours(self):
+        from sources.flash_fetcher import any_hour
+        self.assertTrue(any_hour("FED", "Federal Reserve raises key overnight interest rate 25 basis points"))
+        self.assertFalse(any_hour("FED", "Fed median projection for longer-run funds rate rises to 3.4%"))
+        self.assertFalse(any_hour("TRUMP", "Trump: The Fed hurt the country by raising rates"))
+
+    def test_preview_page_and_truth_feed_parse(self):
+        from sources.flash_fetcher import parse_telegram, parse_truth, classify
+        msgs = parse_telegram((FX / "fj_preview.html").read_text())
+        self.assertEqual(len(msgs), 8)
+        self.assertTrue(all(m["id"].startswith("FJ_") and m["published_at"].endswith("+00:00") for m in msgs))
+        posts = parse_truth((FX / "truth_feed.xml").read_text())
+        kept = [p["text"][:30] for p in posts if classify(p["text"], "truth")]
+        self.assertIn("THE FED IS KILLING THE MARKET!", kept)
+        self.assertFalse(any(k.startswith("I am strongly in favor") for k in kept))   # daylight-saving post
+        self.assertFalse(any(k.startswith("RT") for k in kept))
+
+    def test_rbi_flash_post_reads_clean(self):
+        item = {"id": "FJ_1", "kind": "fj", "_prebuilt": {"template": "FLASH", "label": "🏦 RBI", "topic": "RBI",
+                "text": "RBI chief: MPC raises key repo rate by 50 basis points", "any_hour": True}}
+        pending, why = compose_prebuilt(item, datetime(2026, 12, 4, 10, 3, 40, tzinfo=IST))
+        self.assertEqual(pending.text(), "<b>🏦 RBI – RBI chief</b>\n• MPC raises key repo rate by <b>50 basis points</b>")
+        self.assertTrue(pending.any_hour)
+
+
+class QuietHours(unittest.TestCase):
+    def test_policy_decision_jumps_the_quiet_hours_queue(self):
+        from src.scheduler import Outbox, Pending
+        box = Outbox()
+        night = datetime(2026, 12, 10, 0, 31, tzinfo=IST)
+        box.put(Pending("a", "X", "ORDER WIN", "<b>X Ltd – ORDER WIN</b>", ["Order worth ₹100 crore"], night, night))
+        fed = Pending("b", "🇺🇸 FED", "FLASH|FED|", "<b>🇺🇸 FED</b>", ["Federal Reserve raises rates"], night, night)
+        fed.any_hour = True
+        box.put(fed)
+        self.assertEqual(box.due(night).key, "b")
+        self.assertIsNone(box.due(night.replace(minute=40)))

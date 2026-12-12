@@ -170,7 +170,7 @@ class PipelineAuditTests(unittest.TestCase):
         done.set_result([{"symbol": "ABC", "seq_id": "123", "desc": "Contract awarded"}])
         daemon._source_pool = MagicMock()
         daemon._source_pending = {name: pending for name in ("bse", "rbi", "news", "liveblog",
-                                                             "deals", "pib", "rbi_speeches")}
+                                                             "deals", "pib", "rbi_speeches", "flash")}
         daemon._source_pending["nse"] = done
         items = RealtimeDaemon.poll_all_sources(daemon)
         self.assertEqual([item["id"] for item in items], ["NSE_ABC_123"])
