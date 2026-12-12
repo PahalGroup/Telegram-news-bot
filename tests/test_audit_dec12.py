@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from decimal import Decimal
 from unittest.mock import MagicMock
 
 from src import editorial
@@ -252,3 +253,22 @@ class RbiStaleBackend(unittest.TestCase):
         for down, up in (("rbi.org.in", "www.rbi.org.in"), ("www.rbi.org.in", "rbi.org.in")):
             with self.subTest(down=down):
                 self.assertEqual(self.fetch({down: TimeoutError("slow"), up: fresh}), ["Monetary Policy Statement 2026-27"])
+
+
+class FiiDiiPost(unittest.TestCase):
+    def test_11_dec_flows_read_plainly(self):
+        from src.formatter import Formatter
+        self.assertEqual(Formatter.format_fii_dii("11-DEC-2026", Decimal("-444.45"), Decimal("1272.32")),
+                         "📊 <b>FII / DII ACTIVITY – 11 DEC 2026</b>\n\n"
+                         "🟢 <b>DII Net Buy:</b> ₹1,272.32 Cr\n"
+                         "🔴 <b>FII/FPI Net Sell:</b> ₹444.45 Cr\n"
+                         "🟢 <b>Total Net Buy:</b> ₹827.87 Cr\n\n"
+                         "💡 DIIs bought more than FIIs sold: net inflow of <b>₹827.87 Cr</b>.\n"
+                         "<i>NSE provisional data, cash market</i>")
+
+    def test_meaning_line_follows_the_signs(self):
+        from src.formatter import Formatter
+        last = lambda f, d: Formatter.format_fii_dii("X", Decimal(f), Decimal(d)).splitlines()[-2]
+        self.assertIn("DIIs bought less than FIIs sold: net outflow of <b>₹1,500.00 Cr</b>", last("-2000", "500"))
+        self.assertIn("FIIs bought more than DIIs sold", last("900", "-100"))
+        self.assertIn("Both FIIs and DIIs sold: net outflow", last("-1", "-2"))
