@@ -1,0 +1,236 @@
+{
+"indices": {
+"data": [
+{
+"index": "NIFTY 50",
+"last": 25921.8,
+"variation": 202.35,
+"percentChange": 0.79,
+"previousClose": 25719.45,
+"advances": "34",
+"declines": "16"
+},
+{
+"index": "NIFTY BANK",
+"last": 64552.9,
+"variation": 683.35,
+"percentChange": 1.07,
+"previousClose": 63869.55,
+"advances": "10",
+"declines": "4"
+},
+{
+"index": "NIFTY MIDCAP 100",
+"last": 62360.75,
+"variation": 78.5,
+"percentChange": 0.13,
+"previousClose": 62282.25,
+"advances": "53",
+"declines": "47"
+},
+{
+"index": "INDIA VIX",
+"last": 14.85,
+"variation": 0.33,
+"percentChange": 2.23,
+"previousClose": 14.52,
+"advances": null,
+"declines": null
+},
+{
+"index": "NIFTY AUTO",
+"last": 28700.35,
+"variation": 464.45,
+"percentChange": 1.64,
+"previousClose": 28235.9,
+"advances": "13",
+"declines": "2"
+},
+{
+"index": "NIFTY FMCG",
+"last": 49150.25,
+"variation": 115.9,
+"percentChange": 0.24,
+"previousClose": 49034.35,
+"advances": "9",
+"declines": "6"
+},
+{
+"index": "NIFTY IT",
+"last": 34191.6,
+"variation": -303.5,
+"percentChange": -0.88,
+"previousClose": 34495.1,
+"advances": "3",
+"declines": "7"
+},
+{
+"index": "NIFTY MEDIA",
+"last": 1640.2,
+"variation": -6.55,
+"percentChange": -0.4,
+"previousClose": 1646.75,
+"advances": "3",
+"declines": "7"
+},
+{
+"index": "NIFTY METAL",
+"last": 11642.25,
+"variation": -102.6,
+"percentChange": -0.87,
+"previousClose": 11744.85,
+"advances": "2",
+"declines": "13"
+},
+{
+"index": "NIFTY PHARMA",
+"last": 30224.45,
+"variation": -34.55,
+"percentChange": -0.11,
+"previousClose": 30259,
+"advances": "12",
+"declines": "8"
+},
+{
+"index": "NIFTY PSU BANK",
+"last": 9848.75,
+"variation": 58.65,
+"percentChange": 0.6,
+"previousClose": 9790.1,
+"advances": "6",
+"declines": "6"
+},
+{
+"index": "NIFTY PRIVATE BANK",
+"last": 31932.85,
+"variation": 471.5,
+"percentChange": 1.5,
+"previousClose": 31461.35,
+"advances": "8",
+"declines": "2"
+},
+{
+"index": "NIFTY REALTY",
+"last": 946.55,
+"variation": 10.55,
+"percentChange": 1.13,
+"previousClose": 936,
+"advances": "7",
+"declines": "3"
+},
+{
+"index": "NIFTY HEALTHCARE INDEX",
+"last": 18414.9,
+"variation": 13.2,
+"percentChange": 0.07,
+"previousClose": 18401.7,
+"advances": "12",
+"declines": "8"
+},
+{
+"index": "NIFTY CONSUMER DURABLES",
+"last": 38226.4,
+"variation": -20.8,
+"percentChange": -0.05,
+"previousClose": 38247.2,
+"advances": "10",
+"declines": "4"
+},
+{
+"index": "NIFTY OIL & GAS",
+"last": 11260.8,
+"variation": 59.9,
+"percentChange": 0.53,
+"previousClose": 11200.9,
+"advances": "8",
+"declines": "7"
+},
+{
+"index": "NIFTY ENERGY",
+"last": 36702.1,
+"variation": -31.9,
+"percentChange": -0.09,
+"previousClose": 36734,
+"advances": "18",
+"declines": "22"
+}
+],
+"timestamp": "11-Dec-2026 15:40",
+"advances": 4906,
+"declines": 4655,
+"unchanged": 17,
+"dates": {
+"previousDay": "11-Dec-2026",
+"oneWeekAgo": "04-Dec-2026",
+"oneMonthAgo": "11-Nov-2026",
+"oneYearAgo": "11-Dec-2025"
+}
+},
+"gainers": {
+"NIFTY": {
+"data": [
+{
+"symbol": "TMPV",
+"perChange": 3.35,
+"ltp": 266.65
+},
+{
+"symbol": "AXISBANK",
+"perChange": 3.05,
+"ltp": 1467.5
+},
+{
+"symbol": "INDIGO",
+"perChange": 2.75,
+"ltp": 5820
+},
+{
+"symbol": "BAJAJ-AUTO",
+"perChange": 2.2,
+"ltp": 10450
+},
+{
+"symbol": "M&M",
+"perChange": 2.17,
+"ltp": 3480
+}
+]
+}
+},
+"losers": {
+"NIFTY": {
+"data": [
+{
+"symbol": "DRREDDY",
+"perChange": -3.47,
+"ltp": 1367.8
+},
+{
+"symbol": "INFY",
+"perChange": -1.95,
+"ltp": 1204
+},
+{
+"symbol": "ADANIENT",
+"perChange": -1.48,
+"ltp": 2475.4
+},
+{
+"symbol": "HCLTECH",
+"perChange": -1.31,
+"ltp": 1536.1
+},
+{
+"symbol": "ONGC",
+"perChange": -0.95,
+"ltp": 219.29
+}
+]
+}
+},
+"sensex": {
+"last": 84605.19,
+"change": 765.41,
+"pct": 0.91
+}
+}

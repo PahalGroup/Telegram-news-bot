@@ -172,3 +172,45 @@ class QuietHours(unittest.TestCase):
         box.put(fed)
         self.assertEqual(box.due(night).key, "b")
         self.assertIsNone(box.due(night.replace(minute=40)))
+
+
+class MarketClose(unittest.TestCase):
+    """Real NSE allIndices / gainers / losers of 11 Dec 2026 (Sensex from Yahoo)."""
+
+    def data(self):
+        return json.loads((FX / "nse_close_11dec.json").read_text())
+
+    def test_recap_lists_indices_movers_sectors_and_breadth(self):
+        from src.market_close import build_close
+        text = build_close(self.data(), datetime(2026, 12, 11, 15, 40, tzinfo=IST))
+        self.assertTrue(text.startswith("<b>🔔 MARKET CLOSE – 11 Dec 2026</b>"))
+        for fact in ("🟢 <b>Nifty 50:</b> 25,921.80 (+202.35 | <b>+0.79%</b>)", "<b>Sensex:</b> 84,605.19",
+                     "<b>Bank Nifty:</b> 64,552.90", "<b>India VIX:</b> 14.85", "TMPV +3.35%", "DRREDDY −3.47%",
+                     "Auto +1.64% led", "IT −0.88% lagged", "34 up · 16 down"):
+            self.assertIn(fact, text)
+
+    def test_another_days_close_is_not_posted(self):
+        from src.market_close import build_close
+        self.assertIsNone(build_close(self.data(), datetime(2026, 12, 14, 15, 40, tzinfo=IST)))
+
+    def test_slot_is_weekdays_at_1540_only(self):
+        from src import morning_pack
+        self.assertIn("market_close", morning_pack.due_slots(datetime(2026, 12, 11, 15, 41, tzinfo=IST), {}))
+        self.assertNotIn("market_close", morning_pack.due_slots(datetime(2026, 12, 12, 15, 41, tzinfo=IST), {}))
+        self.assertNotIn("market_close", morning_pack.due_slots(datetime(2026, 12, 11, 15, 56, tzinfo=IST), {}))
+
+    def test_posts_once_per_day_across_cycles(self):
+        from unittest.mock import patch
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = RealtimeDaemon.__new__(RealtimeDaemon)
+        d.state = StateStore(str(Path(tmp.name) / "w.db"), str(Path(tmp.name) / "s.json"))
+        d.morning_done = d.state.morning_done
+        d.dry_run = True
+        d.dry_posts = []
+        now = datetime(2026, 12, 11, 15, 41, tzinfo=IST)
+        with patch("src.market_close.fetch_close", return_value=self.data()):
+            d.check_morning_pack(now)
+            d.check_morning_pack(now.replace(minute=45))
+        self.assertEqual(len(d.dry_posts), 1)
+        self.assertIn("MARKET CLOSE", d.dry_posts[0]["text"])

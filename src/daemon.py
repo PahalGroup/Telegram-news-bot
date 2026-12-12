@@ -887,8 +887,22 @@ class RealtimeDaemon:
         if not slots:
             return
         from sources.market_cues import fetch_cues
-        cues = fetch_cues() if any(s not in ("stocks_in_focus", "overnight_roundup") for s in slots) else {}
+        cues = fetch_cues() if any(s in ("opening_cues", "preopen") for s in slots) else {}
         for slot in slots[:1]:                       # one scheduled post per cycle, paced like the outbox
+            if slot == "market_close":
+                from src.market_close import build_close, fetch_close
+                try:
+                    text = build_close(fetch_close(), now)
+                except Exception as e:
+                    logger.warning("Market close data failed: %s", e)
+                    continue                         # retried next cycle within the slot's grace window
+                if not text:                         # holiday, or NSE still on another day's close
+                    self.morning_done[slot] = today
+                    continue
+                if self._paced_send(text, f"MORNING_{slot}_{today}", now):
+                    self.morning_done[slot] = today
+                    self.state.record_published(f"MORNING_{slot}_{today}", slot, "MORNING_PACK", ts=now.isoformat())
+                continue
             if slot == "overnight_roundup":
                 from src.overnight_roundup import build_posts
                 posts = build_posts(self.state.overnight_items, now)
