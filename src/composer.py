@@ -189,9 +189,10 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
         return Pending(item["id"], item.get("company", ""), "EARNINGS CALL", lines[0],
                        [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     if t == "E":
-        text = editorial.format_deal(pre["deal"])
+        legs = pre["deals"]
+        text = editorial.format_deal(legs)
         lines = text.split("\n")
-        return Pending(item["id"], item.get("company", ""), pre["deal"]["kind"] + "|" + pre["deal"]["client"],
+        return Pending(item["id"], item.get("company", ""), legs[0]["kind"],
                        lines[0], [l[2:] for l in lines[1:]], now, published), "OK"
     if t == "MACRO":
         bullets = [html.escape(b) for b in filing_bullets(pre.get("bullets", []))]

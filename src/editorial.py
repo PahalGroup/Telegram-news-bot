@@ -221,17 +221,27 @@ def format_event(company, event_label, bullets):
     return "\n".join([header(company, event_label)] + [f"• {html.escape(b)}" for b in bullets])
 
 
-def format_deal(deal):
-    """Template E: one block or bulk deal."""
-    side = "bought" if str(deal["side"]).upper().startswith("B") else "sold"
-    qty = f"{deal['qty'] / 1e5:,.2f} lakh shares" if deal["qty"] < 1e7 else f"{deal['qty'] / 1e7:,.2f} crore shares"
+def format_deal(deals, max_legs=5):
+    """Template E: one post per stock and deal type. Every buyer and seller of the day is a
+    line in that post (NSE lists each counterparty as its own row; one post per row flooded
+    the channel with 13 Meesho posts in ten minutes)."""
     from sources.result_scorecard import indian_number
-    return "\n".join([
-        header(deal["company"], deal["kind"]),
-        f"• {html.escape(deal['client'].title())} {side} {qty}",
-        f"• Avg price ₹{indian_number(deal['price'])} | Value ₹{indian_number(deal['value_cr'])} Cr",
-        f"• NSE {deal['kind'].lower()} on {deal['date']}",
-    ])
+    legs = sorted([deals] if isinstance(deals, dict) else list(deals), key=lambda d: -d["value_cr"])
+    first = legs[0]
+
+    def qty(q):
+        return f"{q / 1e5:,.2f} lakh shares" if q < 1e7 else f"{q / 1e7:,.2f} crore shares"
+
+    lines = [header(first["company"], first["kind"])]
+    for d in legs[:max_legs]:
+        side = "bought" if str(d["side"]).upper().startswith("B") else "sold"
+        lines.append(f"• {html.escape(d['client'].title())} {side} {qty(d['qty'])} at ₹{indian_number(d['price'])}"
+                     f" | Value ₹{indian_number(d['value_cr'])} Cr")
+    if len(legs) > max_legs:
+        rest = legs[max_legs:]
+        lines.append(f"• {len(rest)} more deals worth ₹{indian_number(sum(d['value_cr'] for d in rest))} Cr")
+    lines.append(f"• NSE {first['kind'].lower()} on {first['date']}")
+    return "\n".join(lines)
 
 
 def format_macro(source_label, title, bullets=()):

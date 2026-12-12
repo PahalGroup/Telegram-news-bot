@@ -101,6 +101,14 @@ def large_deals(snapshot, min_cr=DEAL_MIN_CR):
     return sorted(deals, key=lambda d: -d["value_cr"])
 
 
+def group_deals(deals):
+    """One group per (deal type, symbol, date): the unit a reader sees as one deal story."""
+    groups = {}
+    for d in deals:
+        groups.setdefault((d["kind"], d["symbol"], d["date"]), []).append(d)
+    return sorted(groups.values(), key=lambda legs: -sum(d["value_cr"] for d in legs))
+
+
 def _side_session(self):
     """Own session for deals/IPO calls: they run in a different pool thread from announcements."""
     if getattr(self, "_side", None) is None:

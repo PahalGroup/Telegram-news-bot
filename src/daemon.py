@@ -74,6 +74,15 @@ FRESH_START_GAP = timedelta(minutes=60)  # no completed cycle for this long = fr
 MACRO_PROCEDURAL = re.compile(r"\blaunches\b.*\bsurvey\b|\bround of\b.*\bsurvey\b|\bholiday\b|\brecruitment\b", re.I)
 
 
+def _headline_key(text):
+    return re.sub(r"[^a-z0-9]+", " ", html.unescape(re.sub(r"<[^>]+>", "", str(text or ""))).casefold()).strip()
+
+
+def headline_already_sent(header, records):
+    key = _headline_key(header)
+    return bool(key) and any(_headline_key(r.get("headline")) == key for r in list(records or [])[-200:])
+
+
 def nse_item(row):
     """One NSE announcement row as a raw item. NSE's own summary (voiceSummary) is the
     description and its event name (desc) the sub-category; attchmntText only says
@@ -549,22 +558,25 @@ class RealtimeDaemon:
                 logger.warning("%s poll error: %s", name, e)
                 self.total_errors += 1
                 continue
+            if name == "deals":
+                from sources.nse_fetcher import group_deals
+                batch = group_deals(batch)
             for it in batch:
                 if name == "deals":
-                    d = it
+                    d = it[0]
                     # The snapshot is the last session's; never replay yesterday's deals next morning.
                     try:
                         if datetime.strptime(str(d["date"]), "%d-%b-%Y").date() != self.clock().date():
                             continue
                     except ValueError:
                         continue
-                    items.append({"id": f"DEAL_{d['kind']}_{d['symbol']}_{fingerprint(d['client'], d['side'])}_{d['date']}",
+                    items.append({"id": f"DEAL_{d['kind']}_{d['symbol']}_{d['date']}",
                                   "source": "NSE_DEALS", "company": d["company"], "title": d["kind"],
                                   # NSE publishes the day's deal list after the close; for the
                                   # fresh-start backlog guard a deal is as old as 17:00 that day.
                                   "_backlog_at": datetime.strptime(str(d["date"]), "%d-%b-%Y").replace(
                                       hour=17, tzinfo=IST).isoformat(),
-                                  "_prebuilt": {"template": "E", "deal": d}})
+                                  "_prebuilt": {"template": "E", "deals": it}})
                 elif name == "pib":
                     bullets = [it["summary"]] if it.get("summary") and it["summary"].rstrip(". ") not in it["title"] else []
                     items.append({"id": it["id"], "source": "PIB", "company": "", "title": it["title"],
@@ -738,6 +750,12 @@ class RealtimeDaemon:
             headline = eval_data.get("headline", "")
         if pending is None:
             return self._reject(it, why)
+        if (market_quote_event is None and result_event is None and it.get("source") in ("NEWS", "LIVEBLOG")
+                and headline_already_sent(pending.header, self.state.published_records)):
+            # Wires re-publish one story with a new price tick appended; the headline is the story.
+            self._trace("duplicate", it, "SAME_HEADLINE_SENT")
+            self.state.mark_seen(item_id, it.get("source", "UNKNOWN"))
+            return
         post_fp = fingerprint("", pending.text())
         if market_quote_event is None and result_event is None and self.state.is_seen(item_id, fingerprint=post_fp):
             self._trace("duplicate", it, "FORMATTED_POST")
