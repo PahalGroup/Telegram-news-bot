@@ -30,6 +30,7 @@ def make(now, deals=(), rbi=()):
     d.nse.fetch_large_deals = lambda: list(deals)
     d.rbi.fetch_press_releases = lambda: list(rbi)
     d._fetch_pib = lambda: []
+    d.flash.fetch = lambda: []
     d.check_fii_dii_routine = lambda: None
     d.check_morning_pack = lambda now: None
     return d, clock

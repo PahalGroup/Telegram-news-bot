@@ -105,8 +105,8 @@ class PlainWordsTests(unittest.TestCase):
                                        {"headline": "Blackstone sells 1.55% stake in IGI for Rs 280 crore",
                                         "summary_points": ["New Delhi, Nov 27 (PTI) It sold 67.16 lakh shares at Rs 417 each."]},
                                        editorial.Event("UPDATE", "macro"), NOW, NOW)
-        self.assertEqual(p.text(), "<b>Blackstone sells 1.55% stake in IGI for ₹280 crore</b>\n"
-                                   "• It sold 67.16 lakh shares at ₹417 each.")
+        self.assertEqual(p.text(), "📰 <b>Blackstone sells 1.55% stake in IGI for ₹280 crore</b>\n"
+                                   "• It sold <b>67.16 lakh</b> shares at <b>₹417</b> each.")
 
     def test_cut_off_lead_repeated_in_full_is_kept_once(self):
         lead = "The Company has entered into a Share Purchase Agreement on 22nd October, 2026 with Piyush Karnawat"

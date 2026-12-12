@@ -78,7 +78,7 @@ DECISION = re.compile(r"\b(?:approved|approval of|appointed|appointment|re-?appo
                       r"upgraded|downgraded|reaffirmed|assigned|revised|withdrawn|placed\s+on\s+(?:watch|credit\s+watch)|"
                       r"acquired?|acquisition|signed|entered\s+into|completed|allotted|raised|declared|recommended|"
                       r"awarded|received|bagged|secured|won|terminated|cancelled|"
-                      r"incorporated|incorporation|commenced|commencement|launched|"
+                      r"incorporated|incorporation|commenced|commencement|launched|suspend(?:s|ed)?|levied|imposed|"
                       r"approves?|appoints?|wins?|bags?|secures?|receives?|acquires?|signs?|declares?|raises?|allots?)\b", re.I)
 
 
@@ -193,6 +193,9 @@ PARTY = re.compile(r"\b[A-Z][\w&.]*(?:\s+[A-Z][\w&.]*)*\s+(?:Ltd|Limited|Bank|Co
                    r"Railways?|Board|Inc|LLC|GmbH|Pvt|Private|Government|Council|Agency|Fund|Trust)\b|"
                    r"\b(?:CRISIL|ICRA|CARE|India Ratings|Acuite|Brickwork|NHAI|NTPC|ONGC|BHEL|DRDO|ISRO|"
                    r"Indian (?:Army|Navy|Air Force|Railways))\b")
+# A spelled-out or numeric span of time ("for two days", "6 months") is a fact a reader can use.
+DURATION = re.compile(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|thirty)\s+"
+                      r"(?:days?|weeks?|months?|years?)\b", re.I)
 DATE_WORDS = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
                         r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+\d{4}|"
                         r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\bFY\s?\d{2}\b|\bQ[1-4]\b", re.I)
@@ -218,17 +221,27 @@ def format_event(company, event_label, bullets):
     return "\n".join([header(company, event_label)] + [f"• {html.escape(b)}" for b in bullets])
 
 
-def format_deal(deal):
-    """Template E: one block or bulk deal."""
-    side = "bought" if str(deal["side"]).upper().startswith("B") else "sold"
-    qty = f"{deal['qty'] / 1e5:,.2f} lakh shares" if deal["qty"] < 1e7 else f"{deal['qty'] / 1e7:,.2f} crore shares"
+def format_deal(deals, max_legs=5):
+    """Template E: one post per stock and deal type. Every buyer and seller of the day is a
+    line in that post (NSE lists each counterparty as its own row; one post per row flooded
+    the channel with 13 Meesho posts in ten minutes)."""
     from sources.result_scorecard import indian_number
-    return "\n".join([
-        header(deal["company"], deal["kind"]),
-        f"• {html.escape(deal['client'].title())} {side} {qty}",
-        f"• Avg price ₹{indian_number(deal['price'])} | Value ₹{indian_number(deal['value_cr'])} Cr",
-        f"• NSE {deal['kind'].lower()} on {deal['date']}",
-    ])
+    legs = sorted([deals] if isinstance(deals, dict) else list(deals), key=lambda d: -d["value_cr"])
+    first = legs[0]
+
+    def qty(q):
+        return f"{q / 1e5:,.2f} lakh shares" if q < 1e7 else f"{q / 1e7:,.2f} crore shares"
+
+    lines = [header(first["company"], first["kind"])]
+    for d in legs[:max_legs]:
+        side = "bought" if str(d["side"]).upper().startswith("B") else "sold"
+        lines.append(f"• {html.escape(d['client'].title())} {side} {qty(d['qty'])} at ₹{indian_number(d['price'])}"
+                     f" | Value ₹{indian_number(d['value_cr'])} Cr")
+    if len(legs) > max_legs:
+        rest = legs[max_legs:]
+        lines.append(f"• {len(rest)} more deals worth ₹{indian_number(sum(d['value_cr'] for d in rest))} Cr")
+    lines.append(f"• NSE {first['kind'].lower()} on {first['date']}")
+    return "\n".join(lines)
 
 
 def format_macro(source_label, title, bullets=()):

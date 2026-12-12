@@ -127,20 +127,29 @@ class Formatter:
 
     @classmethod
     def format_fii_dii(cls, date_str: str, fii_net: float, dii_net: float) -> str:
-        """Standardized institutional FII/DII flow format matching Reference Channel."""
+        """NSE provisional cash-market flows, with one plain line on what they add up to."""
         total_net = fii_net + dii_net
-        fii_icon = "🟢" if fii_net >= 0 else "🔴"
-        dii_icon = "🟢" if dii_net >= 0 else "🔴"
-        total_icon = "🟢" if total_net >= 0 else "🔴"
-        fii_action = "Net Buy" if fii_net >= 0 else "Net Sell"
-        dii_action = "Net Buy" if dii_net >= 0 else "Net Sell"
-        total_action = "Net Buy" if total_net >= 0 else "Net Sell"
 
+        def leg(name, net):
+            return f"{'🟢' if net >= 0 else '🔴'} <b>{name} {'Net Buy' if net >= 0 else 'Net Sell'}:</b> ₹{abs(net):,.2f} Cr"
+
+        if (fii_net >= 0) == (dii_net >= 0):
+            side = "bought" if fii_net >= 0 else "sold"
+            meaning = f"Both FIIs and DIIs {side}: net {'inflow' if total_net >= 0 else 'outflow'} of <b>₹{abs(total_net):,.2f} Cr</b>."
+        else:
+            buyer, seller = ("FIIs", "DIIs") if fii_net >= 0 else ("DIIs", "FIIs")
+            more = "more than" if total_net >= 0 else "less than"
+            meaning = (f"{buyer} bought {more} {seller} sold: net {'inflow' if total_net >= 0 else 'outflow'}"
+                       f" of <b>₹{abs(total_net):,.2f} Cr</b>.")
         lines = [
-            f"<b>FII / DII ACTIVITY – {cls.sanitize(date_str.upper())}</b>",
-            f"{dii_icon} <b>DII {dii_action}:</b> ₹{abs(dii_net):,.2f} Cr",
-            f"{fii_icon} <b>FII {fii_action}:</b> ₹{abs(fii_net):,.2f} Cr",
-            f"{total_icon} <b>Total {total_action}:</b> ₹{abs(total_net):,.2f} Cr"
+            f"📊 <b>FII / DII ACTIVITY – {cls.sanitize(date_str.upper().replace('-', ' '))}</b>",
+            "",
+            leg("DII", dii_net),
+            leg("FII/FPI", fii_net),
+            leg("Total", total_net),
+            "",
+            f"💡 {meaning}",
+            "<i>NSE provisional data, cash market</i>",
         ]
         return "\n".join(lines)
 

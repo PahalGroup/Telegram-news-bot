@@ -58,9 +58,15 @@ def evaluate_event(category, company, title, description):
     chosen, reason = [], ''
     label = category.replace('_', ' ')
     if category == 'ORDER_WIN':
-        chosen = [p for p in points if ORDER_ACTION.search(p)
-                  and re.search(r'\b(?:order|contract|letter of (?:intent|award)|LOI|LOA)\b', p, re.I)
-                  and (AMOUNT.search(p) or CAPACITY.search(p)) and not uncertain(p, ORDER_ACTION.pattern)]
+        order_word = re.compile(r'\b(?:order|contract|letter of (?:intent|award)|LOI|LOA)\b', re.I)
+        acted = [p for p in points if ORDER_ACTION.search(p) and order_word.search(p)
+                 and not uncertain(p, ORDER_ACTION.pattern)]
+        valued = [p for p in points if AMOUNT.search(p) or CAPACITY.search(p)]
+        chosen = [p for p in acted if p in valued]
+        if not chosen and acted:
+            # "X has secured an order..." then "The total value of the order is USD 14.63 million."
+            later = [p for p in valued if order_word.search(p) and points.index(p) > points.index(acted[0])]
+            chosen = [acted[0]] + later[:2] if later else []
         label, reason = 'ORDER UPDATE', 'ORDER_REQUIRES_ACTION_AND_VALUE_OR_CAPACITY'
     elif category == 'CAPACITY_UPDATE':
         chosen = [p for p in points if re.search(r"\b(?:has (?:fully )?commissioned|commissioned|commenced commercial)\b", p, re.I)

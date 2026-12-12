@@ -747,29 +747,13 @@ class FilterEngine:
         generic_reject_names = ["VOLUME", "STOCK", "STOCKS", "PRICE", "MARKET", "NIFTY", "SENSEX", "TAKING STOCK", "TRADE", "SHARES"]
         is_generic_name = any(norm_company.startswith(g) or norm_company == g for g in generic_reject_names)
         
-        has_concrete_numbers = bool(
-            re.search(r"(?:₹|rs\.?\s*|inr\s*)\s*\d+(?:\.\d+)?\s*(?:cr(?:ore)?|lakh|million|billion)", combined, re.I)
-        )
-        concrete_points = [point for point in clean_points(sentences(desc), limit=None)
-                           if re.search(r"(?:₹|rs\.?\s*|inr\s*)\s*[\d,]+(?:\.\d+)?\s*"
-                                        r"(?:cr(?:ore)?|lakh|million|billion)", point, re.I)]
-        if source in ("BSE", "NSE") and not is_generic_name and concrete_points:
-            return {
-                "publish": True,
-                "materiality_score": 80,
-                "category": "MARKET_UPDATE",
-                "rejection_reason": "",
-                "headline": f"{norm_company} – CORPORATE UPDATE",
-                "key_metrics": [],
-                "summary_points": concrete_points[:5],
-                "what_it_means": ""
-            }
-
         # Official exchange filings that record a completed decision (resolution
-        # plan approved, production commenced, subsidiary incorporated) are news
-        # even when the letter does not quote a rupee amount. Routine paperwork
-        # (taken on record, investor-meet logistics, typo corrigenda) stays out.
+        # plan approved, production commenced, subsidiary incorporated) or state a
+        # rupee figure are news. Keep the event sentence and its figures together,
+        # in the filing's order. Routine paperwork (taken on record, investor-meet
+        # logistics, typo corrigenda) stays out.
         from src.editorial import DECISION
+        rupee = re.compile(r"(?:₹|rs\.?\s*|inr\s*)\s*[\d,]+(?:\.\d+)?\s*(?:cr(?:ore)?|lakh|million|billion)", re.I)
         procedural_update = re.compile(
             r'taken on record|limited review|trading window|'
             r'investor (?:meet|conference|call|presentation|complaint)|'
@@ -777,11 +761,11 @@ class FilterEngine:
             r'link of recordings|earnings call (?:schedule|intimation|invite)|signed by|for and on behalf|authorised signatory',
             re.I,
         )
-        decision_points = [
+        points = [
             point for point in clean_points(sentences(desc), limit=None)
-            if DECISION.search(point) and not procedural_update.search(point)
+            if (DECISION.search(point) or rupee.search(point)) and not procedural_update.search(point)
         ]
-        if source in ("BSE", "NSE") and not is_generic_name and decision_points:
+        if source in ("BSE", "NSE") and not is_generic_name and points:
             return {
                 "publish": True,
                 "materiality_score": 80,
@@ -789,7 +773,7 @@ class FilterEngine:
                 "rejection_reason": "",
                 "headline": f"{norm_company} – CORPORATE UPDATE",
                 "key_metrics": [],
-                "summary_points": decision_points[:5],
+                "summary_points": points[:5],
                 "what_it_means": "",
             }
 

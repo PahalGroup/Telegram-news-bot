@@ -55,8 +55,10 @@ from sources.news_fetcher import NewsFetcher
 from sources.liveblog_fetcher import LiveBlogFetcher
 from sources.pib_fetcher import PIBFetcher
 from sources.x_fetcher import XFetcher
+from sources.flash_fetcher import FlashFetcher
 from src import editorial, morning_pack
 from src.composer import compose_filing, compose_prebuilt
+from src.exchange_summary import summary_points
 from src.description_merge import flatten_points, merge_exchange_description
 from src.result_events import is_near_duplicate_result
 from src.scheduler import IST, Outbox, fresh_enough, in_active_window, parse_time
@@ -64,7 +66,7 @@ from src.scheduler import IST, Outbox, fresh_enough, in_active_window, parse_tim
 # Seconds between polls for slower sources (exchange feeds poll every cycle).
 # Exchange filings poll every cycle (10 s); slower or rate-limited feeds less often.
 SOURCE_INTERVALS = {"nse": 15, "rbi": 60, "news": 60, "liveblog": 60, "deals": 60, "pib": 120, "x": 120,
-                    "rbi_speeches": 300}
+                    "rbi_speeches": 300, "flash": 30}
 BACKLOG_AGE = timedelta(minutes=20)      # on a fresh start, older items are marked seen, never posted
 FRESH_START_GAP = timedelta(minutes=60)  # no completed cycle for this long = fresh start
 
@@ -73,11 +75,44 @@ FRESH_START_GAP = timedelta(minutes=60)  # no completed cycle for this long = fr
 MACRO_PROCEDURAL = re.compile(r"\blaunches\b.*\bsurvey\b|\bround of\b.*\bsurvey\b|\bholiday\b|\brecruitment\b", re.I)
 
 
+def _headline_key(text):
+    return re.sub(r"[^a-z0-9]+", " ", html.unescape(re.sub(r"<[^>]+>", "", str(text or ""))).casefold()).strip()
+
+
+def headline_already_sent(header, records):
+    key = _headline_key(header)
+    return bool(key) and any(_headline_key(r.get("headline")) == key for r in list(records or [])[-200:])
+
+
+def nse_item(row):
+    """One NSE announcement row as a raw item. NSE's own summary (voiceSummary) is the
+    description and its event name (desc) the sub-category; attchmntText only says
+    which kind of letter was filed."""
+    symbol = row.get("symbol", "")
+    attachment_text = row.get("attchmntText", "") or row.get("details", "")
+    title = attachment_text or row.get("desc", "") or row.get("subject", "")
+    pdf_url = row.get("attchmntFile")
+    summary = summary_points(row.get("voiceSummary"))
+    seq_id = row.get("seq_id") or fingerprint(symbol, str(pdf_url or "") + str(row.get("dt", "")) + title)
+    return {
+        "id": f"NSE_{symbol}_{seq_id}",
+        "source": "NSE",
+        "company": row.get("sm_name", "") or symbol,
+        "title": title,
+        "description": " ".join(summary) or attachment_text,
+        "subcat": row.get("desc", "") or "",
+        "_summary": summary,
+        "pdf_url": pdf_url,
+        "source_url": pdf_url,
+        "published_at": row.get("an_dt") or row.get("dt"),
+    }
+
+
 class RealtimeDaemon:
     # Upgrade state is created on first use so partially constructed daemons
     # (tests build them with __new__) behave like fully initialised ones.
     _LAZY = {
-        "pib": PIBFetcher, "x": XFetcher, "rules": editorial.load_rules, "outbox": Outbox,
+        "pib": PIBFetcher, "x": XFetcher, "flash": FlashFetcher, "rules": editorial.load_rules, "outbox": Outbox,
         "clock": lambda: (lambda: datetime.now(IST)), "dry_posts": list, "morning_done": dict,
         "ipo_done": set, "_last_submit": dict, "_pib_desc": dict,
     }
@@ -147,6 +182,7 @@ class RealtimeDaemon:
             "deals": self.nse.fetch_large_deals,
             "pib": self._fetch_pib,
             "rbi_speeches": self.rbi.fetch_speeches,
+            "flash": self.flash.fetch,
         }
         if self.x.enabled:
             calls["x"] = self.x.fetch_recent
@@ -192,25 +228,7 @@ class RealtimeDaemon:
         # 2. NSE Corporate Filings
         try:
             nse_items = (futures["nse"].result() or []) if "nse" in completed else []
-            for it in nse_items:
-                symbol = it.get("symbol", "")
-                subject = it.get("desc", "") or it.get("subject", "")
-                company_name = it.get("sm_name", "") or symbol
-                attchmnt_text = it.get("attchmntText", "") or it.get("details", "")
-                title = attchmnt_text or subject
-                pdf_url = it.get("attchmntFile")
-                seq_id = it.get("seq_id") or fingerprint(symbol, str(pdf_url or "") + str(it.get("dt", "")) + title)
-
-                raw_items.append({
-                    "id": f"NSE_{symbol}_{seq_id}",
-                    "source": "NSE",
-                    "company": company_name,
-                    "title": title,
-                    "description": attchmnt_text,
-                    "pdf_url": pdf_url,
-                    "source_url": pdf_url,
-                    "published_at": it.get("an_dt") or it.get("dt"),
-                })
+            raw_items.extend(nse_item(it) for it in nse_items)
             if "nse" in completed:
                 logger.info(f"[NSE] Fetched {len(nse_items)} items")
         except Exception as e:
@@ -287,7 +305,8 @@ class RealtimeDaemon:
             if not hasattr(self, "_observed_sources"):
                 self._observed_sources = set()
             source_names = {"bse": "BSE", "nse": "NSE", "rbi": "RBI", "news": "NEWS", "liveblog": "LIVEBLOG",
-                            "deals": "NSE_DEALS", "pib": "PIB", "rbi_speeches": "RBI_SPEECH", "x": "X"}
+                            "deals": "NSE_DEALS", "pib": "PIB", "rbi_speeches": "RBI_SPEECH", "x": "X",
+                            "flash": "FLASH"}
             for name in completed:
                 batch = [it for it in raw_items if it["source"] == source_names[name]]
                 for it in batch:
@@ -464,9 +483,12 @@ class RealtimeDaemon:
                 continue
             url = str(item.get("pdf_url") or "")
             is_pdf = url.lower().split("?")[0].endswith(".pdf")
+            event = editorial.classify(item, self.rules) if is_pdf else None
+            # NSE's summary already carries the facts; only results and transcripts need the PDF tables.
+            if is_pdf and item.get("_summary") and event.rule not in ("always_drop", "result", "transcript"):
+                is_pdf = False
             if is_pdf and item.get("source") in ("BSE", "NSE"):
                 context = f"{item.get('title', '')} {item.get('raw_subject', '')}"
-                event = editorial.classify(item, self.rules)
                 if event.rule == "always_drop" or self.filter_engine.should_drop(context):
                     self._trace("rejected", item, "TITLE_HARD_FILTER")
                     self.state.mark_seen(key, item.get("source", "UNKNOWN"))
@@ -530,7 +552,7 @@ class RealtimeDaemon:
     def _map_new_sources(self, futures, completed):
         """Deals, PIB, RBI speeches and X posts arrive already in template form."""
         items = []
-        for name in ("deals", "pib", "rbi_speeches", "x"):
+        for name in ("deals", "pib", "rbi_speeches", "x", "flash"):
             if name not in completed:
                 continue
             try:
@@ -539,27 +561,36 @@ class RealtimeDaemon:
                 logger.warning("%s poll error: %s", name, e)
                 self.total_errors += 1
                 continue
+            if name == "deals":
+                from sources.nse_fetcher import group_deals
+                batch = group_deals(batch)
             for it in batch:
                 if name == "deals":
-                    d = it
+                    d = it[0]
                     # The snapshot is the last session's; never replay yesterday's deals next morning.
                     try:
                         if datetime.strptime(str(d["date"]), "%d-%b-%Y").date() != self.clock().date():
                             continue
                     except ValueError:
                         continue
-                    items.append({"id": f"DEAL_{d['kind']}_{d['symbol']}_{fingerprint(d['client'], d['side'])}_{d['date']}",
+                    items.append({"id": f"DEAL_{d['kind']}_{d['symbol']}_{d['date']}",
                                   "source": "NSE_DEALS", "company": d["company"], "title": d["kind"],
                                   # NSE publishes the day's deal list after the close; for the
                                   # fresh-start backlog guard a deal is as old as 17:00 that day.
                                   "_backlog_at": datetime.strptime(str(d["date"]), "%d-%b-%Y").replace(
                                       hour=17, tzinfo=IST).isoformat(),
-                                  "_prebuilt": {"template": "E", "deal": d}})
+                                  "_prebuilt": {"template": "E", "deals": it}})
                 elif name == "pib":
                     bullets = [it["summary"]] if it.get("summary") and it["summary"].rstrip(". ") not in it["title"] else []
                     items.append({"id": it["id"], "source": "PIB", "company": "", "title": it["title"],
                                   "source_url": it["link"],
                                   "_prebuilt": {"template": "MACRO", "label": "PIB", "title": it["title"], "bullets": bullets}})
+                elif name == "flash":
+                    from sources.flash_fetcher import any_hour
+                    items.append({"id": it["id"], "source": "FLASH", "kind": it["kind"], "company": "",
+                                  "title": it["text"], "source_url": it["link"], "published_at": it["published_at"],
+                                  "_prebuilt": {"template": "FLASH", "label": it["label"], "topic": it["topic"],
+                                                "text": it["text"], "any_hour": any_hour(it["topic"], it["text"])}})
                 elif name == "rbi_speeches":
                     items.append({"id": "RBISP_" + fingerprint("", it.get("link") or it.get("title", "")),
                                   "source": "RBI_SPEECH", "company": "", "title": it.get("title", ""),
@@ -728,6 +759,12 @@ class RealtimeDaemon:
             headline = eval_data.get("headline", "")
         if pending is None:
             return self._reject(it, why)
+        if (market_quote_event is None and result_event is None and it.get("source") in ("NEWS", "LIVEBLOG", "FLASH")
+                and headline_already_sent(pending.header, self.state.published_records)):
+            # Wires re-publish one story with a new price tick appended; the headline is the story.
+            self._trace("duplicate", it, "SAME_HEADLINE_SENT")
+            self.state.mark_seen(item_id, it.get("source", "UNKNOWN"))
+            return
         post_fp = fingerprint("", pending.text())
         if market_quote_event is None and result_event is None and self.state.is_seen(item_id, fingerprint=post_fp):
             self._trace("duplicate", it, "FORMATTED_POST")
@@ -850,8 +887,22 @@ class RealtimeDaemon:
         if not slots:
             return
         from sources.market_cues import fetch_cues
-        cues = fetch_cues() if any(s not in ("stocks_in_focus", "overnight_roundup") for s in slots) else {}
+        cues = fetch_cues() if any(s in ("opening_cues", "preopen") for s in slots) else {}
         for slot in slots[:1]:                       # one scheduled post per cycle, paced like the outbox
+            if slot == "market_close":
+                from src.market_close import build_close, fetch_close
+                try:
+                    text = build_close(fetch_close(), now)
+                except Exception as e:
+                    logger.warning("Market close data failed: %s", e)
+                    continue                         # retried next cycle within the slot's grace window
+                if not text:                         # holiday, or NSE still on another day's close
+                    self.morning_done[slot] = today
+                    continue
+                if self._paced_send(text, f"MORNING_{slot}_{today}", now):
+                    self.morning_done[slot] = today
+                    self.state.record_published(f"MORNING_{slot}_{today}", slot, "MORNING_PACK", ts=now.isoformat())
+                continue
             if slot == "overnight_roundup":
                 from src.overnight_roundup import build_posts
                 posts = build_posts(self.state.overnight_items, now)

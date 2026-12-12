@@ -1,4 +1,4 @@
-"""Morning pack: 07:15 Opening Cues, 08:45 Stocks in Focus, 09:05 Nifty/GIFT pre-open."""
+"""Scheduled posts: 07:15 Opening Cues, 08:45 Stocks in Focus, 09:05 Nifty/GIFT pre-open, 15:40 Market Close."""
 from __future__ import annotations
 
 import html
@@ -8,7 +8,7 @@ from datetime import datetime, time, timedelta
 from src.scheduler import IST
 
 SLOTS = {"opening_cues": time(7, 15), "overnight_roundup": time(7, 15),
-         "stocks_in_focus": time(8, 45), "preopen": time(9, 5)}
+         "stocks_in_focus": time(8, 45), "preopen": time(9, 5), "market_close": time(15, 40)}
 WEEKEND_SLOTS = frozenset({"overnight_roundup"})
 SLOT_GRACE = timedelta(minutes=15)
 

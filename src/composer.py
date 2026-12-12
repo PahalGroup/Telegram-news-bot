@@ -14,6 +14,7 @@ from typing import Optional
 from src import editorial
 from src.description_merge import is_clean_sentence, tidy_point
 from src.plain_words import plain
+from src.polish import FIGURE, bold_figures  # noqa: F401  (re-exported)
 from src.scheduler import Pending
 
 MIN_BULLETS = 2
@@ -57,7 +58,12 @@ def _norm(p):
 
 
 def factual(point: str) -> bool:
-    return bool(editorial.NUMBER.search(point) or editorial.PARTY.search(point) or editorial.DATE_WORDS.search(point))
+    return bool(editorial.NUMBER.search(point) or editorial.PARTY.search(point) or editorial.DATE_WORDS.search(point)
+                or editorial.DURATION.search(point) or bool(editorial.DECISION.search(point) and NAMED_PERSON.search(point)))
+
+
+# "Srideep Madhavan Nair Kesavan has resigned": a named person plus the decision is the fact.
+NAMED_PERSON = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,4}\s+(?:has|have|was|is)\s+(?:been\s+)?(?:resigned|appointed|re-?appointed|ceased|designated|elevated)\b")
 
 
 def filing_bullets(points, limit=6):
@@ -89,7 +95,7 @@ def compose_filing(item, eval_data, event: editorial.Event, now: datetime, publi
     need = MIN_BULLETS_MACRO if macro else MIN_BULLETS
     if event.label in ("ORDER WIN", "CREDIT RATING", "MANAGEMENT CHANGE", "DIVIDEND", "BONUS / SPLIT", "BUYBACK",
                        "TAX DEMAND", "DEFAULT", "ACQUISITION", "AGREEMENT", "MOU", "CORPORATE ACTION",
-                       "PREFERENTIAL ISSUE", "IPO UPDATE"):
+                       "PREFERENTIAL ISSUE", "IPO UPDATE", "REGULATORY ACTION", "CAPACITY UPDATE", "LITIGATION"):
         need = 1      # one decisive fact (amount, rating, name, action) is a complete post for these
     if len(bullets) < need:
         return None, "TOO_FEW_FACTUAL_BULLETS"
@@ -184,9 +190,10 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
         return Pending(item["id"], item.get("company", ""), "EARNINGS CALL", lines[0],
                        [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     if t == "E":
-        text = editorial.format_deal(pre["deal"])
+        legs = pre["deals"]
+        text = editorial.format_deal(legs)
         lines = text.split("\n")
-        return Pending(item["id"], item.get("company", ""), pre["deal"]["kind"] + "|" + pre["deal"]["client"],
+        return Pending(item["id"], item.get("company", ""), legs[0]["kind"],
                        lines[0], [l[2:] for l in lines[1:]], now, published), "OK"
     if t == "MACRO":
         bullets = [html.escape(b) for b in filing_bullets(pre.get("bullets", []))]
@@ -195,8 +202,27 @@ def compose_prebuilt(item, now: datetime, published=None) -> tuple[Optional[Pend
             return None, "NO_FACTUAL_MACRO_BULLET"   # speeches and notices without a figure or decision
         hdr = f"<b>{html.escape(pre['label'])} – {html.escape(title)}</b>"
         return Pending(item["id"], pre["label"], pre["title"].casefold(), hdr, bullets[:6], now, published), "OK"
+    if t == "FLASH":     # one market-moving line (RBI/Fed decision, Trump, US officials)
+        from sources.flash_fetcher import split_speaker
+        speaker, line = split_speaker(pre["text"])
+        if item.get("kind") == "truth":
+            speaker, line = "on Truth Social", _first_sentences(pre["text"], 350)
+        hdr = f"<b>{html.escape(pre['label'])}{' – ' + html.escape(speaker) if speaker else ''}</b>"
+        p = Pending(item["id"], pre["label"], "FLASH|" + pre["topic"] + "|" + speaker.casefold(), hdr,
+                    [bold_figures(html.escape(line))], now, published)
+        p.any_hour = bool(pre.get("any_hour"))
+        return p, "OK"
     if t == "RAW":       # IPO listing/allotment posts already in final HTML
         lines = pre["text"].split("\n")
         return Pending(item["id"], item.get("company", ""), pre["event"], lines[0],
                        [l[2:] for l in lines[1:] if l.startswith("• ")], now, published), "OK"
     return None, "UNKNOWN_TEMPLATE"
+
+
+def _first_sentences(text: str, limit: int) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end > 80 else cut.rsplit(" ", 1)[0] + "…"
