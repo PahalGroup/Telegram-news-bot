@@ -150,4 +150,16 @@ class FlashFetcher:
             if hit:
                 it["topic"], it["label"] = hit
                 out.append(it)
-        return out
+        return drop_contradicted(out)
+
+
+MOVED = re.compile(r"\b(?:raise[sd]?|hike[sd]?|cut[s]?|lower(?:s|ed)?|reduce[sd]?|revised|increase[sd]?)\b", re.I)
+HELD = re.compile(r"\b(?:stays?|unchanged|maintain(?:s|ed)?|holds?|kept|steady)\b", re.I)
+
+
+def drop_contradicted(items: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """4 Dec: 11 s after 'MPC raises key repo rate by 50 basis points' the wire also printed
+    'India repo rate stays at 6.00%' (a calendar template). Once a page shows a rate moving,
+    a 'stays' line on the same topic is wrong, not news."""
+    moved = {it["topic"] for it in items if MOVED.search(it["text"]) and not HELD.search(it["text"])}
+    return [it for it in items if not (it["topic"] in moved and HELD.search(it["text"]) and not MOVED.search(it["text"]))]

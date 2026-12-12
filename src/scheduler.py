@@ -92,6 +92,7 @@ class Outbox:
                     q.bullets.append(b)
             q.ids.extend(p.ids)
             q.meta.update(p.meta)
+            q.any_hour = q.any_hour or p.any_hour     # a decision folded into a queued outlook line still goes out at night
             return "MERGED_QUEUED"
         sent = self.recent.get(k)
         if sent and p.discovered - sent[0] <= MERGE_WINDOW:

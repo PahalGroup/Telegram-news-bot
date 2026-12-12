@@ -174,6 +174,20 @@ class QuietHours(unittest.TestCase):
         self.assertEqual(box.due(night).key, "b")
         self.assertIsNone(box.due(night.replace(minute=40)))
 
+    def test_decision_merged_into_a_queued_outlook_line_still_goes_out(self):
+        # 10 Dec 00:31:32 an outlook line (not a decision) was queued; at 00:32:05 the rate
+        # decision folded into it and waited for 07:00.
+        from src.scheduler import Outbox, Pending
+        box = Outbox()
+        night = datetime(2026, 12, 10, 0, 31, 32, tzinfo=IST)
+        box.put(Pending("a", "🇺🇸 FED", "FLASH|FED|", "<b>🇺🇸 FED</b>", ["Fed sees 2.5% GDP growth in 2027"], night, night))
+        fed = Pending("b", "🇺🇸 FED", "FLASH|FED|", "<b>🇺🇸 FED</b>", ["Federal Reserve raises rate 25 bps"], night, night)
+        fed.any_hour = True
+        box.put(fed)
+        sent = box.due(night.replace(second=40))
+        self.assertIsNotNone(sent)
+        self.assertIn("Federal Reserve raises rate 25 bps", sent.bullets)
+
 
 class MarketClose(unittest.TestCase):
     """Real NSE allIndices / gainers / losers of 11 Dec 2026 (Sensex from Yahoo)."""
@@ -290,3 +304,23 @@ class Polish(unittest.TestCase):
         from src.polish import polish
         self.assertEqual(polish("<b>X Ltd – ORDER WIN</b>", ["Order worth ₹1,407 crore from NHAI", "Up <b>5%</b>"]),
                          "📝 <b>X Ltd – ORDER WIN</b>\n• Order worth <b>₹1,407 crore</b> from NHAI\n• Up <b>5%</b>")
+
+
+class FlashContradiction(unittest.TestCase):
+    def test_stays_line_after_a_hike_is_dropped(self):
+        from sources.flash_fetcher import classify, drop_contradicted
+        lines = ["RBI chief: MPC raises key repo rate by 50 basis points", "India repo rate stays at 6.00%, RBI chief says",
+                 "RBI chief: standing deposit facility rate raised to 5.75%", "RBI chief: standing deposit facility rate stays at 5.75%",
+                 "RBI chief: Marginal standing facility rate at 6.25%"]
+        items = []
+        for t in lines:
+            topic, label = classify(t, "fj")
+            items.append({"text": t, "topic": topic, "label": label})
+        kept = [i["text"] for i in drop_contradicted(items)]
+        self.assertEqual(kept, [lines[0], lines[2], lines[4]])
+
+    def test_a_real_hold_is_kept(self):
+        from sources.flash_fetcher import classify, drop_contradicted
+        t = "India repo rate stays at 6.00%, RBI chief says"
+        topic, label = classify(t, "fj")
+        self.assertEqual(len(drop_contradicted([{"text": t, "topic": topic, "label": label}])), 1)
